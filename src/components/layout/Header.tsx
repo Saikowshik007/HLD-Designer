@@ -1,245 +1,65 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { useAuthStore } from '@/store/authStore';
-import { LogOut, Save, FileText, FilePlus, Edit2, Settings, Menu, X } from 'lucide-react';
-import { useCanvasStore } from '@/store/canvasStore';
+import { useRef, useState } from 'react';
+import { FilePlus, FolderOpen, LogOut, Menu, Save, Settings } from 'lucide-react';
 import { SettingsModal } from '@/components/settings/SettingsModal';
 
 interface HeaderProps {
-  onSave?: () => void;
-  onShowDesigns?: () => void;
-  onNewDesign?: () => void;
   designTitle: string;
   onTitleChange: (title: string) => void;
+  saveStatus: string;
+  busy: boolean;
+  ready: boolean;
+  onSave: () => void;
+  onNewDesign: () => void;
+  onShowDesigns: () => void;
+  onPractice: () => void;
+  onSignOut: () => void;
 }
 
-export const Header = ({ onSave, onShowDesigns, onNewDesign, designTitle, onTitleChange }: HeaderProps) => {
-  const { user, logout } = useAuthStore();
-  const { elements } = useCanvasStore();
-  const [isEditingTitle, setIsEditingTitle] = useState(false);
-  const [tempTitle, setTempTitle] = useState(designTitle);
+const menuItem = 'flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-slate-700';
+
+export function Header({
+  designTitle, onTitleChange, saveStatus, busy, ready, onSave, onNewDesign, onShowDesigns, onPractice, onSignOut,
+}: HeaderProps) {
   const [showSettings, setShowSettings] = useState(false);
-  const [showMobileMenu, setShowMobileMenu] = useState(false);
-
-  const handleSave = () => {
-    if (onSave) {
-      onSave();
-    }
-  };
-
-  const handleTitleEdit = () => {
-    setTempTitle(designTitle);
-    setIsEditingTitle(true);
-  };
-
-  const handleTitleSave = () => {
-    if (tempTitle.trim()) {
-      onTitleChange(tempTitle.trim());
-    }
-    setIsEditingTitle(false);
-  };
-
-  const handleTitleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') {
-      handleTitleSave();
-    } else if (e.key === 'Escape') {
-      setTempTitle(designTitle);
-      setIsEditingTitle(false);
-    }
-  };
+  const menu = useRef<HTMLDetailsElement>(null);
+  const closeMenu = () => menu.current?.removeAttribute('open');
 
   return (
-    <header className="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 shadow-sm">
-      <div className="px-3 sm:px-6 py-3 sm:py-4">
-        <div className="flex items-center justify-between">
-          {/* Left side - Logo and Title */}
-          <div className="flex items-center gap-2 sm:gap-4 flex-1 min-w-0">
-            <h1 className="text-lg sm:text-2xl font-bold text-primary-600 dark:text-primary-400 whitespace-nowrap">HLD Designer</h1>
-            <div className="hidden md:flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300 min-w-0">
-              <FileText className="w-4 h-4 flex-shrink-0" />
-              {isEditingTitle ? (
-                <input
-                  type="text"
-                  value={tempTitle}
-                  onChange={(e) => setTempTitle(e.target.value)}
-                  onBlur={handleTitleSave}
-                  onKeyDown={handleTitleKeyDown}
-                  className="font-medium px-2 py-1 border border-primary-300 dark:border-primary-600 dark:bg-gray-700 dark:text-gray-100 rounded focus:outline-none focus:ring-2 focus:ring-primary-500 w-full max-w-xs"
-                  autoFocus
-                />
-              ) : (
-                <button
-                  onClick={handleTitleEdit}
-                  className="font-medium px-2 py-1 hover:bg-gray-100 dark:hover:bg-gray-700 rounded flex items-center gap-1 group truncate"
-                >
-                  <span className="truncate">{designTitle}</span>
-                  <Edit2 className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0" />
-                </button>
-              )}
-              <span className="text-gray-400 dark:text-gray-600">•</span>
-              <span className="whitespace-nowrap">{elements.length} elements</span>
-            </div>
-          </div>
-
-          {/* Desktop Navigation */}
-          <div className="hidden lg:flex items-center gap-3">
-            <Link className="px-4 py-2 text-primary-700 hover:underline dark:text-primary-300" to="/practice">Practice</Link>
-            {onNewDesign && (
-              <button
-                onClick={onNewDesign}
-                className="px-4 py-2 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors flex items-center gap-2"
-              >
-                <FilePlus className="w-4 h-4" />
-                <span className="hidden xl:inline">New Design</span>
-              </button>
-            )}
-
-            {onShowDesigns && (
-              <button
-                onClick={onShowDesigns}
-                className="px-4 py-2 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors"
-              >
-                <span className="hidden xl:inline">My Designs</span>
-                <span className="xl:hidden">Designs</span>
-              </button>
-            )}
-
-            {onSave && (
-              <button
-                onClick={handleSave}
-                className="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-lg transition-colors flex items-center gap-2"
-              >
-                <Save className="w-4 h-4" />
-                <span className="hidden xl:inline">Save</span>
-              </button>
-            )}
-
-            <div className="flex items-center gap-3 pl-3 border-l border-gray-300">
-              <span className="text-sm text-gray-700 hidden xl:inline truncate max-w-[150px]">
-                {user?.displayName || user?.email}
-              </span>
-              <button
-                onClick={() => setShowSettings(true)}
-                className="p-2 text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
-                title="Settings"
-              >
-                <Settings className="w-5 h-5" />
-              </button>
-              <button
-                onClick={() => logout()}
-                className="p-2 text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
-                title="Logout"
-              >
-                <LogOut className="w-5 h-5" />
-              </button>
-            </div>
-          </div>
-
-          {/* Mobile Menu Button */}
-          <button
-            onClick={() => setShowMobileMenu(!showMobileMenu)}
-            className="lg:hidden p-2 text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
-          >
-            {showMobileMenu ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-          </button>
+    <header className="z-20 border-b border-slate-200 bg-white px-4 py-2.5 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+      <div className="flex items-center gap-2 sm:gap-4">
+        <span className="hidden shrink-0 font-semibold text-primary-700 dark:text-primary-300 sm:inline">HLD Designer</span>
+        <div className="min-w-0 flex-1 sm:border-l sm:border-slate-200 sm:pl-4 dark:sm:border-slate-700">
+          <input
+            aria-label="Design title"
+            className="w-full rounded border border-transparent bg-transparent px-1.5 py-0.5 font-semibold hover:border-slate-300 focus:border-primary-500 focus:outline-none dark:hover:border-slate-600"
+            value={designTitle}
+            disabled={!ready}
+            onChange={(event) => onTitleChange(event.target.value)}
+            onBlur={() => onTitleChange(designTitle.trim() || 'Untitled Design')}
+            onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }}
+          />
+          <p role="status" className="px-1.5 text-xs text-slate-600 dark:text-slate-300">{saveStatus}</p>
         </div>
-
-        {/* Mobile Menu */}
-        {showMobileMenu && (
-          <div className="lg:hidden mt-4 pt-4 border-t border-gray-200 space-y-2">
-            <Link className="block px-4 py-2 text-primary-700 hover:underline dark:text-primary-300" to="/practice">Practice</Link>
-            {/* Title Edit on Mobile */}
-            <div className="md:hidden flex items-center gap-2 text-sm text-gray-600 mb-3">
-              <FileText className="w-4 h-4 flex-shrink-0" />
-              {isEditingTitle ? (
-                <input
-                  type="text"
-                  value={tempTitle}
-                  onChange={(e) => setTempTitle(e.target.value)}
-                  onBlur={handleTitleSave}
-                  onKeyDown={handleTitleKeyDown}
-                  className="font-medium px-2 py-1 border border-primary-300 rounded focus:outline-none focus:ring-2 focus:ring-primary-500 flex-1"
-                  autoFocus
-                />
-              ) : (
-                <button
-                  onClick={handleTitleEdit}
-                  className="font-medium px-2 py-1 hover:bg-gray-100 rounded flex items-center gap-1 group flex-1"
-                >
-                  <span className="truncate">{designTitle}</span>
-                  <Edit2 className="w-3 h-3 flex-shrink-0" />
-                </button>
-              )}
-            </div>
-
-            {onNewDesign && (
-              <button
-                onClick={() => {
-                  onNewDesign();
-                  setShowMobileMenu(false);
-                }}
-                className="w-full px-4 py-2 text-left text-gray-700 hover:bg-gray-100 rounded-lg transition-colors flex items-center gap-2"
-              >
-                <FilePlus className="w-4 h-4" />
-                New Design
-              </button>
-            )}
-
-            {onShowDesigns && (
-              <button
-                onClick={() => {
-                  onShowDesigns();
-                  setShowMobileMenu(false);
-                }}
-                className="w-full px-4 py-2 text-left text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
-              >
-                My Designs
-              </button>
-            )}
-
-            {onSave && (
-              <button
-                onClick={() => {
-                  handleSave();
-                  setShowMobileMenu(false);
-                }}
-                className="w-full px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-lg transition-colors flex items-center gap-2"
-              >
-                <Save className="w-4 h-4" />
-                Save
-              </button>
-            )}
-
-            <button
-              onClick={() => {
-                setShowSettings(true);
-                setShowMobileMenu(false);
-              }}
-              className="w-full px-4 py-2 text-left text-gray-700 hover:bg-gray-100 rounded-lg transition-colors flex items-center gap-2"
-            >
-              <Settings className="w-4 h-4" />
-              Settings
-            </button>
-
-            <div className="pt-2 border-t border-gray-200">
-              <div className="px-4 py-2 text-sm text-gray-700 truncate">
-                {user?.displayName || user?.email}
-              </div>
-              <button
-                onClick={() => {
-                  logout();
-                  setShowMobileMenu(false);
-                }}
-                className="w-full px-4 py-2 text-left text-gray-700 hover:bg-gray-100 rounded-lg transition-colors flex items-center gap-2"
-              >
-                <LogOut className="w-4 h-4" />
-                Logout
-              </button>
-            </div>
+        <button type="button" className="hidden rounded-md px-3 py-2 text-sm font-medium hover:bg-slate-100 disabled:opacity-50 dark:hover:bg-slate-800 md:block" disabled={busy || !ready} onClick={onPractice}>
+          Practice
+        </button>
+        <button type="button" className="flex items-center gap-1.5 rounded-md bg-primary-700 px-3 py-2 text-sm font-medium text-white hover:bg-primary-800 disabled:opacity-50" disabled={busy || !ready} onClick={onSave}>
+          <Save aria-hidden="true" className="h-4 w-4" /> Save
+        </button>
+        <details className="relative" ref={menu} onKeyDown={(event) => { if (event.key === 'Escape') closeMenu(); }}>
+          <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-md border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800">
+            <Menu aria-hidden="true" className="h-4 w-4" /> Workspace
+          </summary>
+          <div className="absolute right-0 mt-2 w-48 rounded-lg border border-slate-200 bg-white p-1.5 shadow-lg dark:border-slate-700 dark:bg-slate-800">
+            <button className={menuItem} disabled={busy || !ready} onClick={() => { closeMenu(); onNewDesign(); }}><FilePlus className="h-4 w-4" /> New design</button>
+            <button className={menuItem} disabled={busy || !ready} onClick={() => { closeMenu(); onShowDesigns(); }}><FolderOpen className="h-4 w-4" /> Saved designs</button>
+            <button className={`${menuItem} md:hidden`} disabled={busy || !ready} onClick={() => { closeMenu(); onPractice(); }}>Practice</button>
+            <button className={menuItem} onClick={() => { closeMenu(); setShowSettings(true); }}><Settings className="h-4 w-4" /> Settings</button>
+            <button className={menuItem} disabled={busy} onClick={() => { closeMenu(); onSignOut(); }}><LogOut className="h-4 w-4" /> Sign out</button>
           </div>
-        )}
+        </details>
       </div>
       {showSettings && <SettingsModal onClose={() => setShowSettings(false)} />}
     </header>
   );
-};
+}

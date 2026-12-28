@@ -12,7 +12,7 @@ import { DiamondShape } from './shapes/DiamondShape';
 import { CubeShape } from './shapes/CubeShape';
 
 interface CanvasProps {
-  diagramLayerRef?: Ref<Konva.Layer>;
+  diagramLayerRef: Ref<Konva.Layer>;
   width: number;
   height: number;
 }
@@ -40,7 +40,6 @@ export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
     currentX: number;
     currentY: number;
   } | null>(null);
-  const lastClickTimeRef = useRef<number>(0);
   const [stagePos, setStagePos] = useState({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState(false);
 
@@ -145,18 +144,6 @@ export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
   const handleMouseDown = (element: DesignElement, e: Konva.KonvaEventObject<MouseEvent>) => {
     const stage = e.target.getStage();
     if (!stage) return;
-
-    // Check for double-click
-    const now = Date.now();
-    if (now - lastClickTimeRef.current < 300) {
-      // Double-click detected - don't start drag or edge detection
-      lastClickTimeRef.current = 0;
-      setEditingTextId(element.id);
-      selectElement(null);
-      e.cancelBubble = true;
-      return;
-    }
-    lastClickTimeRef.current = now;
 
     // Check if Ctrl (or Cmd on Mac) is pressed
     if (e.evt.ctrlKey || e.evt.metaKey) {
@@ -448,6 +435,8 @@ export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
           e.cancelBubble = true;
           selectElement(element.id);
         }}
+        onDblClick={() => setEditingTextId(element.id)}
+        onDblTap={() => setEditingTextId(element.id)}
         onDragStart={(e) => {
           e.target.to({
             scaleX: 1.05,

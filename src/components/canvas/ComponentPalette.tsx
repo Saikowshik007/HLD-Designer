@@ -5,9 +5,9 @@ import { ChevronDown, ChevronRight } from 'lucide-react';
 import clsx from 'clsx';
 
 export const ComponentPalette = ({ getInsertionPoint }: {
-  getInsertionPoint?: () => { x: number; y: number } | undefined;
+  getInsertionPoint: () => { x: number; y: number } | undefined;
 }) => {
-  const { addElement } = useCanvasStore();
+  const { addElement, selectElement, setTool } = useCanvasStore();
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(
     new Set(['storage', 'compute', 'network'])
   );
@@ -31,21 +31,17 @@ export const ComponentPalette = ({ getInsertionPoint }: {
   };
 
   const handleComponentClick = (template: ComponentTemplate) => {
-    const point = getInsertionPoint ? getInsertionPoint() : { x: 400, y: 300 };
+    const point = getInsertionPoint();
     if (!point) return;
     const component = template.createComponent(point.x, point.y);
-    addElement({
-      ...component,
-      id: `${template.id}-${Date.now()}`,
-    });
+    const id = crypto.randomUUID();
+    setTool('select');
+    addElement({ ...component, id });
+    selectElement(id);
   };
 
   return (
     <div className="h-full overflow-y-auto bg-gray-50 dark:bg-gray-800 p-4">
-      <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-200 mb-4 uppercase tracking-wide">
-        Components
-      </h3>
-
       {categories.map((category) => {
         const templates = componentTemplates.filter(t => t.category === category.id);
         if (templates.length === 0) return null;

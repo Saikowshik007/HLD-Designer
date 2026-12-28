@@ -4,6 +4,7 @@ import type Konva from 'konva';
 import { Canvas } from '@/components/canvas/Canvas';
 import { ComponentPalette } from '@/components/canvas/ComponentPalette';
 import { Toolbar } from '@/components/canvas/Toolbar';
+import { getCanvasInsertionPoint, useCanvasViewport } from '@/components/canvas/useCanvasViewport';
 import { AttemptReview, formatDuration } from '@/components/practice/AttemptReview';
 import { practiceQuestions, type PracticeQuestion } from '@/data/practiceQuestions';
 import { loadAttempts, rubric, saveAttempt, type PracticeAttempt } from '@/services/practiceJournal';
@@ -45,19 +46,9 @@ function PracticeSession({ question, onFinish, onDiscard }: {
   const [scores, setScores] = useState<PracticeAttempt['scores']>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [size, setSize] = useState({ width: 0, height: 0 });
-  const container = useRef<HTMLDivElement>(null);
+  const { container, size } = useCanvasViewport();
   const diagramLayer = useRef<Konva.Layer>(null);
   const hasElements = useCanvasStore((state) => state.elements.length > 0);
-
-  function getInsertionPoint() {
-    const stage = diagramLayer.current?.getStage();
-    if (!stage) return;
-    return stage.getAbsoluteTransform().copy().invert().point({
-      x: stage.width() / 3,
-      y: stage.height() / 3,
-    });
-  }
 
   useEffect(() => {
     const timer = window.setInterval(() => setElapsed(Math.floor((Date.now() - startedAt) / 1000)), 1000);
@@ -71,16 +62,6 @@ function PracticeSession({ question, onFinish, onDiscard }: {
       window.removeEventListener('beforeunload', protectSession);
     };
   }, [startedAt]);
-
-  useEffect(() => {
-    const element = container.current;
-    if (!element) return;
-    const observer = new ResizeObserver(([entry]) => {
-      setSize({ width: Math.floor(entry.contentRect.width), height: Math.floor(entry.contentRect.height) });
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
 
   async function finish(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -129,7 +110,7 @@ function PracticeSession({ question, onFinish, onDiscard }: {
       </header>
       <div className="grid min-h-[calc(100vh-6rem)] grid-cols-1 lg:grid-cols-[12rem_minmax(0,1fr)_19rem]">
         <aside aria-label="Components" className="max-h-48 overflow-auto border-b bg-white lg:max-h-[calc(100vh-6rem)] lg:border-b-0 lg:border-r">
-          <ComponentPalette getInsertionPoint={getInsertionPoint} />
+          <ComponentPalette getInsertionPoint={() => getCanvasInsertionPoint(diagramLayer.current)} />
         </aside>
         <section aria-label="Architecture canvas" className="flex min-w-0 flex-col">
           <Toolbar />

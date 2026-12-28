@@ -1,218 +1,207 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { ChevronDown, MessageSquare, Shapes } from 'lucide-react';
+import type Konva from 'konva';
 import { useAuthStore } from '@/store/authStore';
 import { useDesignStore } from '@/store/designStore';
 import { useCanvasStore } from '@/store/canvasStore';
 import { Header } from '@/components/layout/Header';
-import { Footer } from '@/components/layout/Footer';
 import { Toolbar } from '@/components/canvas/Toolbar';
 import { Canvas } from '@/components/canvas/Canvas';
 import { ComponentPalette } from '@/components/canvas/ComponentPalette';
+import { getCanvasInsertionPoint, useCanvasViewport } from '@/components/canvas/useCanvasViewport';
 import { ChatPanel } from '@/components/chat/ChatPanel';
 import { DesignsList } from '@/components/design/DesignsList';
 import { InterviewTopics } from '@/components/interview/InterviewTopics';
 import type { InterviewTopic } from '@/data/interviewTopics';
-import { Shapes, MessageSquare } from 'lucide-react';
-export const DesignerPage = () => {
-  const { user } = useAuthStore();
+import type { Design, DesignElement } from '@/types';
+
+const untitled = 'Untitled Design';
+const panels = [
+  { id: 'components', label: 'Components', icon: Shapes },
+  { id: 'interview', label: 'Interview', icon: MessageSquare },
+] as const;
+
+export function DesignerPage() {
+  const { user, logout } = useAuthStore();
+  const userId = user?.uid;
   const { currentDesign, saveDesign, loadDesign, loadLastDesign, createNewDesign } = useDesignStore();
-  const { elements, loadElements, undo, redo, canUndo, canRedo, selectedId, deleteElement } = useCanvasStore();
-  const [showDesignsList, setShowDesignsList] = useState(false);
-  const [designTitle, setDesignTitle] = useState('Untitled Design');
-  const [canvasSize, setCanvasSize] = useState({ width: 1400, height: 900 });
-  const [leftPanelTab, setLeftPanelTab] = useState<'components' | 'interview'>('components');
-  const [selectedTopic, setSelectedTopic] = useState<InterviewTopic | null>(null);
-  const canvasContainerRef = useRef<HTMLDivElement>(null);
-  const hasUnsavedChanges = useRef(false);
-  const isInitialLoad = useRef(true);
-  const lastLoadedDesignId = useRef<string | null>(null);
+  const elements = useCanvasStore((state) => state.elements);
+  const navigate = useNavigate();
+  const { container, size } = useCanvasViewport();
+  const diagramLayer = useRef<Konva.Layer>(null);
+  const [title, setTitle] = useState(untitled);
+  const [saved, setSaved] = useState<{ elements: DesignElement[]; title: string }>();
+  const [opening, setOpening] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [showDesigns, setShowDesigns] = useState(false);
+  const [showMobileTools, setShowMobileTools] = useState(false);
+  const [panel, setPanel] = useState<(typeof panels)[number]['id']>('components');
+  const [topic, setTopic] = useState<InterviewTopic | null>(null);
+  const pendingSave = useRef(false);
+  const titleRef = useRef(untitled);
+  const dirty = Boolean(saved && (saved.elements !== elements || saved.title !== title));
+  const busy = opening || saving;
 
-  // Load last design on initial mount
-  useEffect(() => {
-    if (user) {
-      loadLastDesign(user.uid);
-    }
-  }, [user, loadLastDesign]);
-
-  // Update canvas elements when design changes (but not on save updates)
-  useEffect(() => {
-    if (currentDesign) {
-      // Only reload if it's a different design
-      if (currentDesign.id !== lastLoadedDesignId.current) {
-        loadElements(currentDesign.elements);
-        setDesignTitle(currentDesign.title);
-        isInitialLoad.current = true;
-        lastLoadedDesignId.current = currentDesign.id;
-      }
-    } else {
-      loadElements([]);
-      setDesignTitle('Untitled Design');
-      isInitialLoad.current = true;
-      lastLoadedDesignId.current = null;
-    }
-  }, [currentDesign, loadElements]);
-
-  // Track changes (mark as unsaved when elements or title change)
-  useEffect(() => {
-    if (isInitialLoad.current) {
-      isInitialLoad.current = false;
-      return;
-    }
-    hasUnsavedChanges.current = true;
-  }, [elements, designTitle]); // Track both elements and title
-
-  // Save only when there are unsaved changes to canvas
-  useEffect(() => {
-    if (!hasUnsavedChanges.current || !user || (elements.length === 0 && !currentDesign)) {
-      return;
-    }
-
-    const saveTimeout = setTimeout(async () => {
-      if (hasUnsavedChanges.current) {
-        hasUnsavedChanges.current = false;
-        try {
-          await saveDesign(user.uid, elements, designTitle);
-        } catch {
-          hasUnsavedChanges.current = true;
-        }
-      }
-    }, 1000); // Wait 1 second after last canvas change
-
-    return () => clearTimeout(saveTimeout);
-  }, [elements, user, saveDesign, designTitle, currentDesign]);
-
-  const updateCanvasSize = useCallback(() => {
-    if (canvasContainerRef.current) {
-      const { width, height } = canvasContainerRef.current.getBoundingClientRect();
-      setCanvasSize({ width, height });
-    }
+  const changeTitle = useCallback((value: string) => {
+    titleRef.current = value;
+    setTitle(value);
   }, []);
 
+  const showDesign = useCallback((design: Design | null) => {
+    const canvas = useCanvasStore.getState();
+    canvas.clearCanvas();
+    if (design) canvas.loadElements(design.elements);
+    canvas.setTool('select');
+    canvas.setZoom(1);
+    const name = design?.title ?? untitled;
+    changeTitle(name);
+    setSaved({ title: name, elements: useCanvasStore.getState().elements });
+    setTopic(null);
+  }, [changeTitle]);
+
   useEffect(() => {
-    updateCanvasSize();
-    window.addEventListener('resize', updateCanvasSize);
-    return () => window.removeEventListener('resize', updateCanvasSize);
-  }, [updateCanvasSize]);
+    if (!userId) return;
+    let active = true;
+    setOpening(true);
+    loadLastDesign(userId).then(() => {
+      if (!active) return;
+      const state = useDesignStore.getState();
+      if (state.error) state.createNewDesign();
+      showDesign(state.error ? null : state.currentDesign);
+      setError(state.error ? 'Could not load the last design.' : '');
+      setOpening(false);
+    });
+    return () => { active = false; };
+  }, [userId, loadLastDesign, showDesign]);
 
-  // Keyboard shortcuts for undo/redo, delete, and category selector
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      // Undo: Ctrl+Z
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key === 'z') {
-        e.preventDefault();
-        if (canUndo()) {
-          undo();
-        }
-      }
-      // Redo: Ctrl+Y or Ctrl+Shift+Z
-      else if ((e.ctrlKey || e.metaKey) && (e.shiftKey && e.key === 'z' || e.key === 'y')) {
-        e.preventDefault();
-        if (canRedo()) {
-          redo();
-        }
-      }
-      // Delete: Delete or Backspace key
-      else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId) {
-        // Don't delete if user is typing in an input/textarea
-        const target = e.target as HTMLElement;
-        if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA') {
-          e.preventDefault();
-          deleteElement(selectedId);
-        }
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [undo, redo, canUndo, canRedo, selectedId, deleteElement, elements]);
-
-  const handleSave = useCallback(async () => {
-    if (user) {
-      await saveDesign(user.uid, elements, designTitle);
+  const save = useCallback(async () => {
+    if (!userId || opening || pendingSave.current) return false;
+    pendingSave.current = true;
+    setSaving(true);
+    setError('');
+    const snapshot = { elements: useCanvasStore.getState().elements, title: titleRef.current };
+    const name = snapshot.title.trim() || untitled;
+    if (snapshot.title !== name) changeTitle(name);
+    try {
+      await saveDesign(userId, snapshot.elements, name);
+      setSaved({ ...snapshot, title: name });
+      return snapshot.elements === useCanvasStore.getState().elements && name === titleRef.current;
+    } catch {
+      setError('Could not save. Your changes are still open.');
+      return false;
+    } finally {
+      pendingSave.current = false;
+      setSaving(false);
     }
-  }, [user, elements, designTitle, saveDesign]);
+  }, [userId, opening, saveDesign, changeTitle]);
 
-  const handleDesignSelect = async (designId: string) => {
-    await loadDesign(designId);
-  };
+  useEffect(() => {
+    if (!dirty || busy || error || (!currentDesign && elements.length === 0 && title.trim() === untitled)) return;
+    const timeout = window.setTimeout(() => void save(), 1000);
+    return () => window.clearTimeout(timeout);
+  }, [busy, currentDesign, dirty, elements, error, save, title]);
 
-  const handleNewDesign = () => {
-    createNewDesign();
-  };
+  useEffect(() => {
+    if (!dirty) return;
+    const protect = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', protect);
+    return () => window.removeEventListener('beforeunload', protect);
+  }, [dirty]);
+
+  async function afterSave(action: () => void | Promise<void>) {
+    if (pendingSave.current || (dirty && !await save())) return;
+    await action();
+  }
+
+  function newDesign() {
+    void afterSave(() => {
+      createNewDesign();
+      showDesign(null);
+      setShowDesigns(false);
+    });
+  }
+
+  async function openDesign(id: string) {
+    setShowDesigns(false);
+    setOpening(true);
+    setError('');
+    try {
+      await loadDesign(id);
+      showDesign(useDesignStore.getState().currentDesign);
+    } catch {
+      setError('Could not open the selected design.');
+    } finally {
+      setOpening(false);
+    }
+  }
+
+  const status = saving ? 'Saving…' : opening ? 'Opening workspace…' : error ||
+    (dirty ? 'Unsaved changes' : currentDesign ? 'Saved to cloud' : 'New design');
 
   return (
-    <div className="h-screen flex flex-col bg-gray-50 dark:bg-gray-900">
+    <div className="flex h-dvh flex-col bg-slate-100 dark:bg-slate-950">
       <Header
-        onSave={handleSave}
-        onShowDesigns={() => setShowDesignsList(true)}
-        onNewDesign={handleNewDesign}
-        designTitle={designTitle}
-        onTitleChange={setDesignTitle}
+        designTitle={title}
+        onTitleChange={changeTitle}
+        saveStatus={status}
+        busy={busy}
+        ready={!opening}
+        onSave={() => void save()}
+        onNewDesign={newDesign}
+        onShowDesigns={() => void afterSave(() => setShowDesigns(true))}
+        onPractice={() => void afterSave(() => navigate('/practice'))}
+        onSignOut={() => void afterSave(async () => {
+          try { await logout(); } catch { setError('Could not sign out.'); }
+        })}
       />
-
-      <div className="flex-1 flex overflow-hidden">
-        {/* Left sidebar - Hidden on mobile, shows on md+ */}
-        <aside className="hidden md:flex md:w-56 lg:w-64 bg-white dark:bg-gray-800 border-r border-gray-200 dark:border-gray-700 flex-col">
-          {/* Tab Switcher */}
-          <div className="flex border-b border-gray-200 dark:border-gray-700 flex-shrink-0">
-            <button
-              onClick={() => setLeftPanelTab('components')}
-              className={`flex-1 px-2 lg:px-4 py-3 text-xs lg:text-sm font-medium flex items-center justify-center gap-1 lg:gap-2 transition-colors ${
-                leftPanelTab === 'components'
-                  ? 'bg-white dark:bg-gray-800 text-primary-600 dark:text-primary-400 border-b-2 border-primary-600 dark:border-primary-400'
-                  : 'bg-gray-50 dark:bg-gray-900 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-              }`}
-            >
-              <Shapes className="w-4 h-4" />
-              <span className="hidden lg:inline">Components</span>
-            </button>
-            <button
-              onClick={() => setLeftPanelTab('interview')}
-              className={`flex-1 px-2 lg:px-4 py-3 text-xs lg:text-sm font-medium flex items-center justify-center gap-1 lg:gap-2 transition-colors ${
-                leftPanelTab === 'interview'
-                  ? 'bg-white dark:bg-gray-800 text-primary-600 dark:text-primary-400 border-b-2 border-primary-600 dark:border-primary-400'
-                  : 'bg-gray-50 dark:bg-gray-900 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-              }`}
-            >
-              <MessageSquare className="w-4 h-4" />
-              <span className="hidden lg:inline">Interview</span>
-            </button>
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+        <button
+          className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-2 text-left text-sm font-medium dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 md:hidden"
+          aria-controls="design-tools"
+          aria-expanded={showMobileTools}
+          onClick={() => setShowMobileTools((value) => !value)}
+        >
+          Design tools <ChevronDown aria-hidden="true" className={`h-4 w-4 ${showMobileTools ? 'rotate-180' : ''}`} />
+        </button>
+        <aside id="design-tools" aria-label="Design tools" className={`${showMobileTools ? 'flex' : 'hidden'} max-h-[28dvh] min-h-0 flex-col border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900 md:flex md:max-h-none md:w-56 md:shrink-0 md:border-r xl:w-64`}>
+          <div className="flex shrink-0 gap-1 border-b border-slate-200 p-2 dark:border-slate-700">
+            {panels.map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                aria-pressed={panel === id}
+                onClick={() => setPanel(id)}
+                className={`flex flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-2 text-sm font-medium ${panel === id ? 'bg-primary-50 text-primary-800 dark:bg-primary-900 dark:text-primary-100' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'}`}
+              >
+                <Icon aria-hidden="true" className="h-4 w-4" /> {label}
+              </button>
+            ))}
           </div>
-
-          {/* Panel Content - scrollable */}
-          <div className="flex-1 overflow-y-auto">
-            {leftPanelTab === 'components' ? (
-              <ComponentPalette />
-            ) : (
-              <InterviewTopics
-                onSelectTopic={setSelectedTopic}
-                selectedTopic={selectedTopic}
-              />
-            )}
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {panel === 'components' ? <ComponentPalette getInsertionPoint={() => getCanvasInsertionPoint(diagramLayer.current)} /> : <InterviewTopics
+              onSelectTopic={(value) => { setTopic(value); setShowMobileTools(false); }}
+              selectedTopic={topic}
+            />}
           </div>
         </aside>
-
-        <main className="flex-1 flex flex-col overflow-hidden relative">
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <Toolbar />
-          <div ref={canvasContainerRef} className="flex-1 bg-gray-100 dark:bg-gray-900 flex items-center justify-center overflow-hidden">
-            <Canvas width={canvasSize.width} height={canvasSize.height} />
+          <div ref={container} className="min-h-0 flex-1 overflow-hidden bg-slate-200/70 p-0 dark:bg-slate-950">
+            {!opening && size.width > 4 && size.height > 4 && <Canvas width={size.width - 4} height={size.height - 4} diagramLayerRef={diagramLayer} />}
           </div>
-          <div className="flex-shrink-0">
-            <ChatPanel onResize={updateCanvasSize} selectedTopic={selectedTopic} />
-          </div>
-          {/* Footer below chat window */}
-          <div className="flex-shrink-0">
-            <Footer />
-          </div>
+          <ChatPanel selectedTopic={topic} />
         </main>
       </div>
-
-      {showDesignsList && (
-        <DesignsList
-          onDesignSelect={handleDesignSelect}
-          onNewDesign={handleNewDesign}
-          onClose={() => setShowDesignsList(false)}
-        />
-      )}
+      {showDesigns && <DesignsList
+        onDesignSelect={openDesign}
+        onNewDesign={newDesign}
+        onClose={() => setShowDesigns(false)}
+        onDeleted={(id) => { if (id === currentDesign?.id) showDesign(null); }}
+      />}
     </div>
   );
-};
+}

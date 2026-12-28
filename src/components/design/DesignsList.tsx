@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import { useAuthStore } from '@/store/authStore';
 import { useDesignStore } from '@/store/designStore';
-import { useCanvasStore } from '@/store/canvasStore';
 import { FileText, Trash2, Clock, Plus } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -9,12 +8,12 @@ interface DesignsListProps {
   onDesignSelect: (designId: string) => void;
   onNewDesign: () => void;
   onClose: () => void;
+  onDeleted: (designId: string) => void;
 }
 
-export const DesignsList = ({ onDesignSelect, onNewDesign, onClose }: DesignsListProps) => {
+export const DesignsList = ({ onDesignSelect, onNewDesign, onClose, onDeleted }: DesignsListProps) => {
   const { user } = useAuthStore();
   const { designs, loading, loadUserDesigns, deleteDesign } = useDesignStore();
-  const { clearCanvas } = useCanvasStore();
 
   useEffect(() => {
     if (user) {
@@ -28,7 +27,6 @@ export const DesignsList = ({ onDesignSelect, onNewDesign, onClose }: DesignsLis
   };
 
   const handleNewDesign = () => {
-    clearCanvas();
     onNewDesign();
     onClose();
   };
@@ -37,6 +35,7 @@ export const DesignsList = ({ onDesignSelect, onNewDesign, onClose }: DesignsLis
     e.stopPropagation();
     if (confirm('Are you sure you want to delete this design?')) {
       await deleteDesign(designId);
+      onDeleted(designId);
     }
   };
 

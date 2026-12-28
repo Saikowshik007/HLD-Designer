@@ -11,11 +11,10 @@ import ReactMarkdown from 'react-markdown';
 
 
 interface ChatPanelProps {
-  onResize?: () => void;
   selectedTopic: InterviewTopic | null;
 }
 
-export const ChatPanel = ({ onResize, selectedTopic }: ChatPanelProps) => {
+export const ChatPanel = ({ selectedTopic }: ChatPanelProps) => {
   const { user } = useAuthStore();
   const { elements } = useCanvasStore();
   const { currentDesign } = useDesignStore();
@@ -25,7 +24,7 @@ export const ChatPanel = ({ onResize, selectedTopic }: ChatPanelProps) => {
   const [isLoading, setIsLoading] = useState(false);
   const [panelHeight, setPanelHeight] = useState(300);
   const [isResizing, setIsResizing] = useState(false);
-  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState(true);
   const [dragStartY, setDragStartY] = useState(0);
   const [dragStartHeight, setDragStartHeight] = useState(0);
   const [isRecording, setIsRecording] = useState(false);
@@ -82,12 +81,10 @@ export const ChatPanel = ({ onResize, selectedTopic }: ChatPanelProps) => {
       const newHeight = dragStartHeight + deltaY; // Add delta to make panel bigger when dragging up
 
       setPanelHeight(Math.max(200, Math.min(600, newHeight)));
-      onResize?.();
     };
 
     const handleMouseUp = () => {
       setIsResizing(false);
-      onResize?.();
     };
 
     if (isResizing) {
@@ -99,7 +96,11 @@ export const ChatPanel = ({ onResize, selectedTopic }: ChatPanelProps) => {
       document.removeEventListener('mousemove', handleMouseMove);
       document.removeEventListener('mouseup', handleMouseUp);
     };
-  }, [isResizing, dragStartY, dragStartHeight, onResize]);
+  }, [isResizing, dragStartY, dragStartHeight]);
+
+  useEffect(() => {
+    if (selectedTopic) setIsCollapsed(false);
+  }, [selectedTopic]);
 
   const handleSend = async () => {
     if (!input.trim() || !user?.llmApiKey || !currentDesign) return;
@@ -327,10 +328,8 @@ export const ChatPanel = ({ onResize, selectedTopic }: ChatPanelProps) => {
     return (
       <div className="border-t border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">
         <button
-          onClick={() => {
-            setIsCollapsed(false);
-            setTimeout(() => onResize?.(), 0);
-          }}
+          onClick={() => setIsCollapsed(false)}
+          aria-expanded={false}
           className="w-full px-4 py-2 text-sm text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 flex items-center justify-center gap-2"
         >
           <ChevronUp className="w-4 h-4" />
@@ -343,7 +342,7 @@ export const ChatPanel = ({ onResize, selectedTopic }: ChatPanelProps) => {
   return (
     <div
       ref={panelRef}
-      style={{ height: panelHeight }}
+      style={{ height: panelHeight, maxHeight: '45dvh' }}
       className="border-t border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 flex flex-col w-full"
     >
       {/* Resize handle */}
@@ -355,9 +354,7 @@ export const ChatPanel = ({ onResize, selectedTopic }: ChatPanelProps) => {
       {/* Header */}
       <div className="px-3 sm:px-4 py-2 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
         <div className="flex items-center gap-1 sm:gap-2 min-w-0 flex-1">
-          <div className="w-2 h-2 bg-green-500 rounded-full flex-shrink-0" />
           <h3 className="font-semibold text-gray-800 dark:text-gray-100 text-sm sm:text-base truncate">AI Design Assistant</h3>
-          <span className="text-xs text-gray-500 dark:text-gray-400 hidden sm:inline">(LangChain)</span>
         </div>
         <div className="flex items-center gap-1 flex-shrink-0">
           {/* Mode Toggle */}
@@ -406,10 +403,8 @@ export const ChatPanel = ({ onResize, selectedTopic }: ChatPanelProps) => {
             </button>
           )}
           <button
-            onClick={() => {
-              setIsCollapsed(true);
-              setTimeout(() => onResize?.(), 0);
-            }}
+            onClick={() => setIsCollapsed(true)}
+            aria-expanded={true}
             className="p-1 hover:bg-gray-100 dark:hover:bg-gray-600 rounded"
           >
             <ChevronDown className="w-4 h-4 text-gray-600 dark:text-gray-300" />
