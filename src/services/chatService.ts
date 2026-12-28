@@ -11,6 +11,7 @@ export interface ChatMessage {
   timestamp: number;
   topicId?: string;
   mode?: ConversationMode;
+  memory?: string;
 }
 
 function messagesForDesign(userId: string, designId: string) {
@@ -23,13 +24,14 @@ function messagesForDesign(userId: string, designId: string) {
 }
 
 export const chatService = {
-  async saveTurn({ userId, designId, topicId, mode, message, reply }: {
+  async saveTurn({ userId, designId, topicId, mode, message, reply, memory }: {
     userId: string;
     designId: string;
     topicId?: string;
     mode: ConversationMode;
     message: string;
     reply: string;
+    memory?: string;
   }): Promise<ChatMessage[]> {
     const batch = writeBatch(db);
     const timestamp = Date.now();
@@ -44,6 +46,7 @@ export const chatService = {
         timestamp: timestamp + index,
         mode,
         ...(topicId ? { topicId } : {}),
+        ...(role === 'assistant' && memory ? { memory } : {}),
       };
       batch.set(ref, { ...turn, createdAt: Timestamp.fromMillis(turn.timestamp) });
       return turn;
@@ -58,7 +61,7 @@ export const chatService = {
       const data = entry.data();
       return {
         id: entry.id, userId, designId, role: data.role, content: data.content, timestamp: data.timestamp,
-        topicId: data.topicId, mode: data.mode,
+        topicId: data.topicId, mode: data.mode, memory: data.memory,
       };
     });
   },

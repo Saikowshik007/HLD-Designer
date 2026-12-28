@@ -11,7 +11,8 @@ interface CanvasTextEditorProps {
 
 export function CanvasTextEditor({ element, onFinish }: CanvasTextEditorProps) {
   const note = element.type === 'sticky-note';
-  const label = note ? 'Sticky note text' : 'Component label';
+  const arrow = element.type === 'connector';
+  const label = note ? 'Sticky note text' : arrow ? 'Arrow label' : 'Component label';
   const fieldId = useId();
   const [draft, setDraft] = useState(element.text ?? '');
   const [title, setTitle] = useState(element.title ?? '');
@@ -37,7 +38,7 @@ export function CanvasTextEditor({ element, onFinish }: CanvasTextEditorProps) {
     const noteTitle = title.trim();
     onFinish(note
       ? { text: draft, category, ...(noteTitle || element.title ? { title: noteTitle } : {}) }
-      : { text: draft });
+      : { text: arrow ? draft.trim() : draft });
   }
 
   const fieldClass = 'w-full rounded-md border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 outline-none focus:border-primary-600 focus:ring-1 focus:ring-primary-600 dark:border-slate-600 dark:bg-slate-950 dark:text-slate-100';
@@ -94,6 +95,7 @@ export function CanvasTextEditor({ element, onFinish }: CanvasTextEditorProps) {
           id={fieldId}
           ref={(node) => { field.current = node; }}
           className={fieldClass}
+          placeholder={arrow ? 'e.g. Publishes order event' : undefined}
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
         />

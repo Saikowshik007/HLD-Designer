@@ -41,7 +41,7 @@ export function ChatPanel({ open, onOpen, onClose, selectedTopic, boardReady, sa
   const modelName = assistantModels.find(({ id }) => id === model)?.name ?? model;
   const lastTopicId = messages[messages.length - 1]?.topicId;
   const topic = selectedTopic ?? interviewTopics.find(({ id }) => id === lastTopicId);
-  const history = messages.filter((entry) => entry.topicId === topic?.id && (mode === 'practice' || entry.mode !== 'practice'));
+  const history = messages.filter((entry) => entry.topicId === topic?.id);
   const started = history.some(({ mode: savedMode }) => savedMode === 'interview');
   const ready = Boolean(boardReady && (!designId || loadedDesign === designId) && apiKey && !loadFailed && !busy);
 
@@ -74,13 +74,13 @@ export function ChatPanel({ open, onOpen, onClose, selectedTopic, boardReady, sa
       if (controller.signal.aborted) return;
       if (!savedId) throw new Error('Could not save the design. Try again.');
       setLoadedDesign(savedId);
-      const reply = await getDesignReply({
+      const response = await getDesignReply({
         apiKey, model, mode, action, topic, message, history,
         elements: useCanvasStore.getState().elements,
         signal: controller.signal,
       });
       if (controller.signal.aborted) return;
-      const turn = await chatService.saveTurn({ userId, designId: savedId, topicId: topic?.id, mode, message, reply })
+      const turn = await chatService.saveTurn({ userId, designId: savedId, topicId: topic?.id, mode, message, ...response })
         .catch(() => { throw new Error('Could not save the new exchange. Try again.'); });
       if (controller.signal.aborted) return;
       setMessages((previous) => [...previous, ...turn]);
@@ -141,7 +141,7 @@ export function ChatPanel({ open, onOpen, onClose, selectedTopic, boardReady, sa
           : designId && loadedDesign !== designId ? <p className="text-sm text-slate-500 dark:text-slate-400">Loading conversation…</p>
           : messages.length === 0 && <div className="flex h-full flex-col justify-center gap-2 text-sm text-slate-600 dark:text-slate-300">
             <MessageSquare aria-hidden="true" className="h-5 w-5 text-primary-600 dark:text-primary-300" />
-            <p>{mode === 'practice' ? 'Ask about a trade-off or get feedback on the components, connections, and notes on your board.' : topic ? 'Start the interview when you’re ready. You’ll get one question at a time.' : 'Choose a topic from the Interview tab to start.'}</p>
+            <p>{mode === 'practice' ? 'Ask about a trade-off or get an interviewer’s follow-up on your design.' : topic ? 'Start the interview when you’re ready. You’ll get one question at a time.' : 'Choose a topic from the Interview tab to start.'}</p>
           </div>}
         {messages.map((entry) => <article key={entry.id} className={`min-w-0 text-sm ${entry.role === 'user' ? 'ml-8 rounded-xl bg-primary-50 px-3 py-2 dark:bg-primary-950' : ''}`}>
           <p className="mb-1 text-xs font-semibold text-slate-500 dark:text-slate-400">{entry.role === 'user' ? 'You' : entry.mode ? modeLabels[entry.mode] : 'Assistant'}</p>

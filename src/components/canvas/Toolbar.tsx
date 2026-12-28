@@ -15,7 +15,7 @@ export const Toolbar = ({ onAddNote, ready }: { onAddNote: () => void; ready: bo
       const key = event.key.toLowerCase();
       if (key === 'escape') {
         canvas.selectElement(null);
-      } else if (key === 'f2' && canvas.selectedId && canvas.elements.some((element) => element.id === canvas.selectedId && element.type !== 'connector')) {
+      } else if (key === 'f2' && canvas.selectedId && canvas.elements.some((element) => element.id === canvas.selectedId)) {
         event.preventDefault();
         canvas.editText(canvas.selectedId);
       } else if (modifier && key === 'z' && !event.shiftKey) {

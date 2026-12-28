@@ -1,12 +1,12 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { Arrow, Group, Layer, Rect, Stage, Transformer } from 'react-konva';
+import { Arrow, Group, Label, Layer, Rect, Stage, Tag, Text, Transformer } from 'react-konva';
 import { Maximize, Minus, Plus } from 'lucide-react';
 import type Konva from 'konva';
 import type { DesignElement } from '@/types';
 import { useCanvasStore } from '@/store/canvasStore';
 import { BoardItem } from './BoardItem';
 import { CanvasTextEditor } from './CanvasTextEditor';
-import { connectorPoints, draftConnector, itemSize, nearestAnchor, type Point } from './boardGeometry';
+import { connectorMidpoint, connectorPoints, draftConnector, itemSize, nearestAnchor, type Point } from './boardGeometry';
 
 interface CanvasProps {
   boardRef: RefObject<Konva.Group>;
@@ -83,6 +83,25 @@ export function Canvas({ width, height, boardRef }: CanvasProps) {
 
   function focusBoard() {
     surface.current?.focus({ preventScroll: true });
+  }
+
+  function textInteractions(id: string) {
+    return {
+      onMouseDown: focusBoard,
+      onTouchStart: focusBoard,
+      onClick: (event: Konva.KonvaEventObject<MouseEvent>) => {
+        if (event.evt.detail === 2 && useCanvasStore.getState().selectedId === id) editText(id);
+        else selectElement(id);
+      },
+      onTap: (event: Konva.KonvaEventObject<TouchEvent>) => {
+        event.evt.preventDefault();
+        selectElement(id);
+      },
+      onDblTap: (event: Konva.KonvaEventObject<TouchEvent>) => {
+        event.evt.preventDefault();
+        editText(id);
+      },
+    };
   }
 
   function pan(background: Konva.Rect) {
@@ -229,22 +248,20 @@ export function Canvas({ width, height, boardRef }: CanvasProps) {
                   const points = connectorPoints(item, visibleById);
                   if (points.length < 4) return null;
                   const active = selectedId === item.id;
-                  return <Arrow
-                    key={item.id}
-                    id={item.id}
-                    points={points}
-                    stroke={active ? '#0879bd' : item.stroke ?? '#526982'}
-                    fill={active ? '#0879bd' : item.stroke ?? '#526982'}
-                    strokeWidth={active ? 3 : item.strokeWidth ?? 2}
-                    hitStrokeWidth={16}
-                    onMouseDown={focusBoard}
-                    onTouchStart={focusBoard}
-                    onClick={() => selectElement(item.id)}
-                    onTap={(event) => {
-                      event.evt.preventDefault();
-                      selectElement(item.id);
-                    }}
-                  />;
+                  const label = item.text?.trim();
+                  const midpoint = label ? connectorMidpoint(points) : undefined;
+                  const stroke = active ? '#0879bd' : item.stroke ?? '#526982';
+                  return (
+                    <Group key={item.id} id={item.id} {...textInteractions(item.id)}>
+                      <Arrow points={points} stroke={stroke} fill={stroke} strokeWidth={active ? 3 : item.strokeWidth ?? 2} hitStrokeWidth={16} />
+                      {label && midpoint && <Label x={midpoint.x} y={midpoint.y - 2}>
+                        <Tag fill={active ? '#e6f5fd' : '#f8fafc'} stroke={active ? stroke : '#99adc2'} strokeWidth={1}
+                          cornerRadius={5} pointerDirection="down" pointerWidth={7} pointerHeight={4} />
+                        <Text text={label} width={label.length > 28 ? 192 : undefined} align="center" padding={5}
+                          fill="#20354d" fontSize={12} lineHeight={1.15} />
+                      </Label>}
+                    </Group>
+                  );
                 })}
                 {visible.map((item) => (
                   <Group
@@ -254,20 +271,7 @@ export function Canvas({ width, height, boardRef }: CanvasProps) {
                     y={item.y}
                     draggable
                     dragBoundFunc={(position) => connectorDrag.current?.absolutePosition ?? position}
-                    onMouseDown={focusBoard}
-                    onTouchStart={focusBoard}
-                    onClick={(event) => {
-                      if (event.evt.detail === 2 && useCanvasStore.getState().selectedId === item.id) editText(item.id);
-                      else selectElement(item.id);
-                    }}
-                    onTap={(event) => {
-                      event.evt.preventDefault();
-                      selectElement(item.id);
-                    }}
-                    onDblTap={(event) => {
-                      event.evt.preventDefault();
-                      editText(item.id);
-                    }}
+                    {...textInteractions(item.id)}
                     onDragStart={(event) => beginItemDrag(item, event.currentTarget as Konva.Group, event.evt)}
                     onDragMove={(event) => moveItem(item, event.currentTarget as Konva.Group)}
                     onDragEnd={(event) => finishItemDrag(item, event.currentTarget as Konva.Group)}

@@ -151,13 +151,16 @@ npm run build
 - Double-click or double-tap an item to edit its text.
 - Double-click a sticky note to edit its title or text. Drag its bottom-right handle to make more room.
 - Ctrl-drag or Command-drag between components to connect them.
+- Double-click or double-tap an arrow to add or edit its label. Clear the text to remove the label.
 - Select an item and click **Delete** or press Delete to remove it.
 
 ### Using the AI Assistant
 
 1. Add your OpenAI API key in **Workspace → Settings**. Choose GPT-5.4 mini for everyday coaching or GPT-5.4 for deeper reviews.
 2. Open the assistant or pick a topic from the left panel. In **Practice**, ask a question or click **Review design** for feedback based on the current canvas.
-3. Switch to **Interview** to start a guided session and use **Evaluate interview** to get a debrief. Conversations are saved with each design.
+3. Switch to **Interview** to continue the topic with one follow-up at a time. Use **Evaluate interview** for a debrief grounded in your answers. Practice and Interview share the topic’s conversation, which is saved with the design.
+
+Long conversations keep the full transcript visible. The assistant uses a saved summary of older turns, recent messages, and the current board to continue the session.
 
 ### Managing Designs
 

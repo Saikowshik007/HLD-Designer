@@ -37,6 +37,26 @@ export function connectorPoints(element: DesignElement, items: ReadonlyMap<strin
   return [from.x, from.y, to.x, to.y];
 }
 
+export function connectorMidpoint(points: number[]): Point {
+  const segments = [];
+  let halfLength = 0;
+  for (let index = 2; index + 1 < points.length; index += 2) {
+    const x = points[index - 2];
+    const y = points[index - 1];
+    const dx = points[index] - x;
+    const dy = points[index + 1] - y;
+    const length = Math.hypot(dx, dy);
+    if (length === 0) continue;
+    segments.push({ x, y, dx, dy, length });
+    halfLength += length / 2;
+  }
+  for (const { x, y, dx, dy, length } of segments) {
+    if (halfLength <= length) return { x: x + dx * halfLength / length, y: y + dy * halfLength / length };
+    halfLength -= length;
+  }
+  return { x: points[0], y: points[1] };
+}
+
 export function draftConnector(source: DesignElement, anchor: Anchor, point: Point) {
   const from = anchorPoint(source, anchor);
   return [from.x, from.y, point.x, point.y];
