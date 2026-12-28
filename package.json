@@ -15,7 +15,7 @@
     "@langchain/openai": "^0.6.14",
     "clsx": "^2.1.0",
     "firebase": "^10.8.0",
-    "konva": "^9.3.6",
+    "konva": "^10.14.0",
     "langchain": "^0.3.35",
     "lucide-react": "^0.344.0",
     "react": "^18.3.1",

@@ -18,7 +18,7 @@ const groups = [
     label: 'Networking',
     accent: '#295da2',
     components: [
-      ['API Gateway', 'rectangle', Network],
+      ['API Gateway', 'hexagon', Network],
       ['Load Balancer', 'rectangle', Layers],
       ['CDN', 'cloud', Globe],
       ['Proxy/Reverse Proxy', 'rectangle', Route],
@@ -87,7 +87,15 @@ export function ComponentPalette({ onAdd, disabled }: {
                 disabled={disabled}
                 title={`Click to add ${name}`}
                 className="flex min-h-14 flex-col items-start justify-center gap-1 rounded-md px-2 py-1.5 text-left text-xs font-medium leading-tight text-slate-700 hover:bg-primary-50 disabled:opacity-50 dark:text-slate-200 dark:hover:bg-slate-800"
-                onClick={() => onAdd({ type, x: 0, y: 0, width: 148, height: 70, text: name, stroke: accent })}
+                onClick={() => onAdd({
+                  type,
+                  x: 0,
+                  y: 0,
+                  width: type === 'circle' ? 112 : 148,
+                  height: type === 'circle' ? 112 : type === 'diamond' ? 94 : 74,
+                  text: name,
+                  stroke: accent,
+                })}
               >
                 <Icon className="h-4 w-4" style={{ color: accent }} aria-hidden="true" />
                 {name}
