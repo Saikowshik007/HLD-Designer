@@ -157,7 +157,7 @@ npm run build
 ### Using the AI Assistant
 
 1. Add your OpenAI API key in **Workspace → Settings**. Choose GPT-5.4 mini for everyday coaching or GPT-5.4 for deeper reviews.
-2. Open the assistant or pick a topic from the left panel. In **Practice**, ask a question or click **Review design** for feedback based on the current canvas.
+2. Open the assistant or pick a topic from the left panel. In **Practice**, click **Review design** for a score out of 10, feedback on the current canvas, and a follow-up question.
 3. Switch to **Interview** to continue the topic with one follow-up at a time. Use **Evaluate interview** for a debrief grounded in your answers. Practice and Interview share the topic’s conversation, which is saved with the design.
 
 Long conversations keep the full transcript visible. The assistant uses a saved summary of older turns, recent messages, and the current board to continue the session.
