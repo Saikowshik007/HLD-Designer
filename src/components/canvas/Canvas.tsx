@@ -1,12 +1,12 @@
-import { useRef, useState, type RefObject } from 'react';
-import { Arrow, Group, Layer, Rect, Stage } from 'react-konva';
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { Arrow, Group, Layer, Rect, Stage, Transformer } from 'react-konva';
 import { Maximize, Minus, Plus } from 'lucide-react';
 import type Konva from 'konva';
 import type { DesignElement } from '@/types';
 import { useCanvasStore } from '@/store/canvasStore';
 import { BoardItem } from './BoardItem';
 import { CanvasTextEditor } from './CanvasTextEditor';
-import { connectorPoints, draftConnector, nearestAnchor, type Point } from './boardGeometry';
+import { connectorPoints, draftConnector, itemSize, nearestAnchor, type Point } from './boardGeometry';
 
 interface CanvasProps {
   boardRef: RefObject<Konva.Group>;
@@ -23,23 +23,39 @@ type ConnectorDrag = {
 const viewButton = 'rounded-md p-1.5 text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:text-slate-200 dark:hover:bg-slate-700';
 const minimumZoom = 0.1;
 const maximumZoom = 2;
+const minimumNoteWidth = 112;
+const minimumNoteHeight = 88;
 
 export function Canvas({ width, height, boardRef }: CanvasProps) {
   const { elements, selectedId, editingTextId, selectElement, editText, addElement, updateElement } = useCanvasStore();
   const stage = useRef<Konva.Stage>(null);
   const surface = useRef<HTMLDivElement>(null);
+  const noteTransformer = useRef<Konva.Transformer>(null);
   const panOrigin = useRef<Point>();
   const connectorDrag = useRef<ConnectorDrag>();
   const [view, setView] = useState({ x: 0, y: 0, zoom: 1 });
   const [moving, setMoving] = useState<{ id: string; position: Point }>();
   const [connection, setConnection] = useState<number[]>();
   const editor = elements.find((item) => item.id === editingTextId);
+  const selectedNote = elements.find((item) => item.id === selectedId && item.type === 'sticky-note');
+  const noteId = selectedNote?.id;
+  const noteWidth = selectedNote?.width;
+  const noteHeight = selectedNote?.height;
   const sideEditor = Boolean(editor && width >= 700);
   const editorWidth = sideEditor ? 272 : 0;
   const editorHeight = editor && !sideEditor ? Math.min(170, Math.floor(height * 0.45)) : 0;
   const boardWidth = width - editorWidth;
   const boardHeight = height - editorHeight;
   const center = { x: boardWidth / 2, y: boardHeight / 2 };
+
+  useLayoutEffect(() => {
+    const transformer = noteTransformer.current;
+    const note = noteId && boardRef.current?.findOne<Konva.Group>((node: Konva.Node) => node.id() === noteId);
+    if (transformer && note) {
+      transformer.nodes([note]);
+      transformer.forceUpdate();
+    }
+  }, [boardRef, noteId, noteWidth, noteHeight]);
 
   function scaleAt(factor: number, anchor: Point) {
     setView((current) => {
@@ -134,6 +150,14 @@ export function Canvas({ width, height, boardRef }: CanvasProps) {
       [target.id, target],
     ])) });
     selectElement(connector.id);
+  }
+
+  function resizeNote(item: DesignElement, node: Konva.Group) {
+    const size = itemSize(item);
+    const width = Math.max(minimumNoteWidth, Math.round(size.width * node.scaleX()));
+    const height = Math.max(minimumNoteHeight, Math.round(size.height * node.scaleY()));
+    node.scale({ x: 1, y: 1 });
+    updateElement(item.id, { ...node.position(), width, height });
   }
 
   const items = elements.filter((item) => item.type !== 'connector');
@@ -247,11 +271,32 @@ export function Canvas({ width, height, boardRef }: CanvasProps) {
                     onDragStart={(event) => beginItemDrag(item, event.currentTarget as Konva.Group, event.evt)}
                     onDragMove={(event) => moveItem(item, event.currentTarget as Konva.Group)}
                     onDragEnd={(event) => finishItemDrag(item, event.currentTarget as Konva.Group)}
+                    onTransformEnd={item.type === 'sticky-note' ? (event) => resizeNote(item, event.currentTarget as Konva.Group) : undefined}
                   >
                     <BoardItem item={item} selected={item.id === selectedId} />
                   </Group>
                 ))}
                 {connection && <Arrow points={connection} stroke="#0879bd" fill="#0879bd" strokeWidth={2} dash={[6, 4]} listening={false} />}
+                {noteId && (
+                  <Transformer
+                    ref={noteTransformer}
+                    enabledAnchors={['bottom-right']}
+                    anchorSize={12 / view.zoom}
+                    anchorCornerRadius={2 / view.zoom}
+                    anchorStroke="#0879bd"
+                    borderEnabled={false}
+                    flipEnabled={false}
+                    ignoreStroke
+                    keepRatio={false}
+                    rotateEnabled={false}
+                    onTransformStart={focusBoard}
+                    boundBoxFunc={(oldBox, newBox) => (
+                      newBox.width < minimumNoteWidth * view.zoom || newBox.height < minimumNoteHeight * view.zoom
+                        ? oldBox
+                        : newBox
+                    )}
+                  />
+                )}
               </Group>
             </Layer>
           </Stage>
@@ -280,6 +325,7 @@ export function Canvas({ width, height, boardRef }: CanvasProps) {
             onFinish={(changes) => {
               if (useCanvasStore.getState().editingTextId !== editor.id) return;
               if (changes && (changes.text !== (editor.text ?? '') ||
+                  (changes.title !== undefined && changes.title !== (editor.title ?? '')) ||
                   (changes.category !== undefined && changes.category !== (editor.category ?? 'general')))) {
                 updateElement(editor.id, changes);
               }

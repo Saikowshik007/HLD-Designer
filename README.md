@@ -150,6 +150,7 @@ npm run build
 ### Drawing Tools
 
 - Double-click or double-tap an item to edit its text.
+- Double-click a sticky note to edit its title or text. Drag its bottom-right handle to make more room.
 - Ctrl-drag or Command-drag between components to connect them.
 - Select an item and click **Delete** or press Delete to remove it.
 

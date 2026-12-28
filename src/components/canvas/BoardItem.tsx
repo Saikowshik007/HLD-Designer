@@ -81,7 +81,10 @@ export function BoardItem({ item, selected }: { item: DesignElement; selected: b
     <>
       <Rect width={width} height={height} fill="transparent" />
       {drawBody()}
-      {note && <Text x={12} y={10} width={width - 24} text={note.label} fill={note.ink} fontSize={11} fontStyle="bold" listening={false} />}
+      {note && (
+        <Text x={12} y={10} width={width - 24} height={17} text={item.title || note.label} fill={note.ink}
+          fontSize={12} fontStyle="bold" wrap="none" ellipsis listening={false} />
+      )}
       {item.text && (
         <Text
           x={note ? 12 : inset}

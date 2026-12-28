@@ -31,6 +31,7 @@ export interface DesignElement {
   startAnchor?: 'top' | 'right' | 'bottom' | 'left';
   endAnchor?: 'top' | 'right' | 'bottom' | 'left';
   // For sticky notes
+  title?: string;
   category?: 'functional' | 'non-functional' | 'notes' | 'general';
   // For custom shapes
   shapeType?: 'database' | 'server' | 'cache' | 'queue' | 'cloud' | 'storage';
