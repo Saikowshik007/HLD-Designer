@@ -6,14 +6,10 @@ type TextChanges = Pick<DesignElement, 'text' | 'category'>;
 
 interface CanvasTextEditorProps {
   element: DesignElement;
-  left: number;
-  top: number;
-  width: number;
-  maxHeight: number;
   onFinish: (changes?: TextChanges) => void;
 }
 
-export function CanvasTextEditor({ element, left, top, width, maxHeight, onFinish }: CanvasTextEditorProps) {
+export function CanvasTextEditor({ element, onFinish }: CanvasTextEditorProps) {
   const note = element.type === 'sticky-note';
   const label = note ? 'Sticky note text' : 'Component label';
   const fieldId = useId();
@@ -44,8 +40,7 @@ export function CanvasTextEditor({ element, left, top, width, maxHeight, onFinis
 
   return (
     <form
-      className="absolute z-10 space-y-2 overflow-y-auto rounded-lg border border-slate-300 bg-white p-2.5 shadow-lg dark:border-slate-600 dark:bg-slate-900"
-      style={{ left, top, width, maxHeight }}
+      className="space-y-2 p-3"
       onSubmit={(event) => { event.preventDefault(); finish(true); }}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) finish(true);

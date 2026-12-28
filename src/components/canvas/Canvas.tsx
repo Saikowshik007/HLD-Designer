@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent, type Ref } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type Ref } from 'react';
 import { Arrow, Layer, Stage } from 'react-konva';
 import { Maximize, Minus, Plus } from 'lucide-react';
 import type Konva from 'konva';
@@ -30,11 +30,17 @@ export function Canvas({ width, height, diagramLayerRef }: CanvasProps) {
   const stage = useRef<Konva.Stage>(null);
   const surface = useRef<HTMLDivElement>(null);
   const activeGesture = useRef<Gesture>();
-  const lastTap = useRef<{ id: string; time: number }>();
+  const lastPress = useRef<{ id: string; precedingId?: string; time: number; pointerType: string }>();
   const [view, setView] = useState({ x: 0, y: 0, zoom: 1 });
   const [moving, setMoving] = useState<{ id: string; position: Point }>();
   const [connection, setConnection] = useState<number[]>();
-  const center = { x: width / 2, y: height / 2 };
+  const editor = elements.find((item) => item.id === editingTextId);
+  const sideEditor = Boolean(editor && width >= 700);
+  const editorWidth = sideEditor ? 272 : 0;
+  const editorHeight = editor && !sideEditor ? Math.min(170, Math.floor(height * 0.45)) : 0;
+  const boardWidth = width - editorWidth;
+  const boardHeight = height - editorHeight;
+  const center = { x: boardWidth / 2, y: boardHeight / 2 };
 
   function scaleAt(factor: number, anchor: Point) {
     setView((current) => {
@@ -70,7 +76,7 @@ export function Canvas({ width, height, diagramLayerRef }: CanvasProps) {
     const layer = canvas?.getLayers()[0];
     if (!canvas || !layer || elements.length === 0) return;
     const bounds = layer.getClientRect({ relativeTo: canvas });
-    const zoom = Math.min(1, Math.max(1, width - 48) / Math.max(1, bounds.width), Math.max(1, height - 72) / Math.max(1, bounds.height));
+    const zoom = Math.min(1, Math.max(1, boardWidth - 48) / Math.max(1, bounds.width), Math.max(1, boardHeight - 72) / Math.max(1, bounds.height));
     setView({
       zoom,
       x: center.x - (bounds.x + bounds.width / 2) * zoom,
@@ -78,7 +84,7 @@ export function Canvas({ width, height, diagramLayerRef }: CanvasProps) {
     });
   }
 
-  function pointOnSurface(event: PointerEvent<HTMLDivElement>): Point {
+  function pointOnSurface(event: MouseEvent<HTMLDivElement>): Point {
     const bounds = event.currentTarget.getBoundingClientRect();
     return { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
   }
@@ -133,7 +139,7 @@ export function Canvas({ width, height, diagramLayerRef }: CanvasProps) {
   function cancel(event: PointerEvent<HTMLDivElement>) {
     if (activeGesture.current?.pointerId !== event.pointerId) return;
     activeGesture.current = undefined;
-    lastTap.current = undefined;
+    lastPress.current = undefined;
     setMoving(undefined);
     setConnection(undefined);
   }
@@ -145,7 +151,7 @@ export function Canvas({ width, height, diagramLayerRef }: CanvasProps) {
     const dx = point.x - gesture.start.x;
     const dy = point.y - gesture.start.y;
     const moved = gesture.moved || Math.hypot(dx, dy) >= 4;
-    const previousTap = lastTap.current;
+    const previous = lastPress.current;
     cancel(event);
 
     if (gesture.kind === 'pan' && moved) {
@@ -154,10 +160,11 @@ export function Canvas({ width, height, diagramLayerRef }: CanvasProps) {
       const { item } = gesture;
       if (moved) {
         updateElement(item.id, { x: item.x + dx / view.zoom, y: item.y + dy / view.zoom }, { bringToFront: true });
-      } else if (previousTap?.id === item.id && event.timeStamp - previousTap.time < 420) {
+      } else if (event.pointerType !== 'mouse' && previous?.pointerType === event.pointerType &&
+          previous.id === item.id && event.timeStamp - previous.time < 420) {
         editText(item.id);
       } else {
-        lastTap.current = { id: item.id, time: event.timeStamp };
+        lastPress.current = { id: item.id, precedingId: previous?.id, time: event.timeStamp, pointerType: event.pointerType };
       }
     } else if (gesture.kind === 'connect' && moved) {
       const target = hitItem(point);
@@ -182,78 +189,92 @@ export function Canvas({ width, height, diagramLayerRef }: CanvasProps) {
     }
   }
 
+  function doubleClick(event: MouseEvent<HTMLDivElement>) {
+    const item = hitItem(pointOnSurface(event));
+    if (item && lastPress.current?.pointerType === 'mouse' &&
+        lastPress.current.id === item.id && lastPress.current.precedingId === item.id) {
+      lastPress.current = undefined;
+      editText(item.id);
+    }
+  }
+
   const items = elements.filter((item) => item.type !== 'connector');
   const selected = items.find((item) => item.id === selectedId);
   const ordered = selected ? [...items.filter((item) => item !== selected), selected] : items;
   const visible = ordered.map((item) => moving?.id === item.id ? { ...item, ...moving.position } : item);
   const visibleById = new Map(visible.map((item) => [item.id, item]));
-  const editor = items.find((item) => item.id === editingTextId);
-  const editorWidth = Math.min(280, Math.max(1, width - 12));
-  const editorHeight = Math.min(editor?.type === 'sticky-note' ? 176 : 112, Math.max(1, height - 12));
   const grid = 24 * view.zoom * Math.max(1, Math.ceil(12 / (24 * view.zoom)));
 
   return (
-    <div className="relative overflow-hidden bg-slate-50 [--board-dot:#cad5e2] dark:bg-slate-950 dark:[--board-dot:#35465c]"
-      style={{
-        backgroundImage: 'radial-gradient(circle, var(--board-dot) 1px, transparent 1px)',
-        backgroundSize: `${grid}px ${grid}px`,
-        backgroundPosition: `${view.x}px ${view.y}px`,
-      }}
-    >
-      <div
-        ref={surface}
-        role="group"
-        tabIndex={0}
-        aria-label="Design board"
-        className="touch-none outline-none"
-        onPointerDown={begin}
-        onPointerMove={move}
-        onPointerUp={finish}
-        onPointerCancel={cancel}
-        onLostPointerCapture={cancel}
-      >
-        <Stage ref={stage} width={width} height={height} x={view.x} y={view.y} scaleX={view.zoom} scaleY={view.zoom}>
-          <Layer ref={diagramLayerRef}>
-            {elements.filter((item) => item.type === 'connector').map((item) => {
-              const points = connectorPoints(item, visibleById);
-              if (points.length < 4) return null;
-              const active = selectedId === item.id;
-              return <Arrow key={item.id} id={item.id} points={points} stroke={active ? '#0879bd' : item.stroke ?? '#526982'}
-                fill={active ? '#0879bd' : item.stroke ?? '#526982'} strokeWidth={active ? 3 : item.strokeWidth ?? 2} hitStrokeWidth={16} />;
-            })}
-            {visible.map((item) => <BoardItem key={item.id} item={item} selected={item.id === selectedId} editing={item.id === editingTextId} />)}
-            {connection && <Arrow points={connection} stroke="#0879bd" fill="#0879bd" strokeWidth={2} dash={[6, 4]} listening={false} />}
-          </Layer>
-        </Stage>
-      </div>
-      {editor && <CanvasTextEditor
-        key={editor.id}
-        element={editor}
-        left={Math.max(6, Math.min(width - editorWidth - 6, view.x + editor.x * view.zoom))}
-        top={Math.max(6, Math.min(height - editorHeight - 6, view.y + editor.y * view.zoom))}
-        width={editorWidth}
-        maxHeight={editorHeight}
-        onFinish={(changes) => {
-          if (useCanvasStore.getState().editingTextId !== editor.id) return;
-          if (changes && (changes.text !== (editor.text ?? '') ||
-              (changes.category !== undefined && changes.category !== (editor.category ?? 'general')))) {
-            updateElement(editor.id, changes);
-          }
-          editText(null);
+    <div className={`flex overflow-hidden ${sideEditor ? 'flex-row' : 'flex-col'}`} style={{ width, height }}>
+      <div className="relative shrink-0 overflow-hidden bg-slate-50 [--board-dot:#cad5e2] dark:bg-slate-950 dark:[--board-dot:#35465c]"
+        style={{
+          width: boardWidth,
+          height: boardHeight,
+          backgroundImage: 'radial-gradient(circle, var(--board-dot) 1px, transparent 1px)',
+          backgroundSize: `${grid}px ${grid}px`,
+          backgroundPosition: `${view.x}px ${view.y}px`,
         }}
-      />}
-      <div role="group" aria-label="Canvas view" className="absolute bottom-3 right-3 flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-1 shadow-sm dark:border-slate-700 dark:bg-slate-800">
-        <button className={viewButton} aria-label="Zoom out" title="Zoom out" disabled={view.zoom <= minimumZoom} onClick={() => scaleAt(1 / 1.15, center)}>
-          <Minus aria-hidden="true" className="h-4 w-4" />
-        </button>
-        <span className="min-w-12 text-center text-xs tabular-nums text-slate-700 dark:text-slate-200">{Math.round(view.zoom * 100)}%</span>
-        <button className={viewButton} aria-label="Zoom in" title="Zoom in" disabled={view.zoom >= maximumZoom} onClick={() => scaleAt(1.15, center)}>
-          <Plus aria-hidden="true" className="h-4 w-4" />
-        </button>
-        <button className={viewButton} aria-label="Fit to board" title="Fit to board" disabled={elements.length === 0} onClick={fitBoard}>
-          <Maximize aria-hidden="true" className="h-4 w-4" />
-        </button>
+      >
+        <div
+          ref={surface}
+          role="group"
+          tabIndex={0}
+          aria-label="Design board"
+          className="touch-none outline-none"
+          onPointerDown={begin}
+          onPointerMove={move}
+          onPointerUp={finish}
+          onPointerCancel={cancel}
+          onLostPointerCapture={cancel}
+          onDoubleClick={doubleClick}
+        >
+          <Stage ref={stage} width={boardWidth} height={boardHeight} x={view.x} y={view.y} scaleX={view.zoom} scaleY={view.zoom}>
+            <Layer ref={diagramLayerRef}>
+              {elements.filter((item) => item.type === 'connector').map((item) => {
+                const points = connectorPoints(item, visibleById);
+                if (points.length < 4) return null;
+                const active = selectedId === item.id;
+                return <Arrow key={item.id} id={item.id} points={points} stroke={active ? '#0879bd' : item.stroke ?? '#526982'}
+                  fill={active ? '#0879bd' : item.stroke ?? '#526982'} strokeWidth={active ? 3 : item.strokeWidth ?? 2} hitStrokeWidth={16} />;
+              })}
+              {visible.map((item) => <BoardItem key={item.id} item={item} selected={item.id === selectedId} />)}
+              {connection && <Arrow points={connection} stroke="#0879bd" fill="#0879bd" strokeWidth={2} dash={[6, 4]} listening={false} />}
+            </Layer>
+          </Stage>
+        </div>
+        <div role="group" aria-label="Canvas view" className="absolute bottom-3 right-3 flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-1 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+          <button className={viewButton} aria-label="Zoom out" title="Zoom out" disabled={view.zoom <= minimumZoom} onClick={() => scaleAt(1 / 1.15, center)}>
+            <Minus aria-hidden="true" className="h-4 w-4" />
+          </button>
+          <span className="min-w-12 text-center text-xs tabular-nums text-slate-700 dark:text-slate-200">{Math.round(view.zoom * 100)}%</span>
+          <button className={viewButton} aria-label="Zoom in" title="Zoom in" disabled={view.zoom >= maximumZoom} onClick={() => scaleAt(1.15, center)}>
+            <Plus aria-hidden="true" className="h-4 w-4" />
+          </button>
+          <button className={viewButton} aria-label="Fit to board" title="Fit to board" disabled={elements.length === 0} onClick={fitBoard}>
+            <Maximize aria-hidden="true" className="h-4 w-4" />
+          </button>
+        </div>
       </div>
+      {editor && (
+        <div
+          className={`shrink-0 overflow-y-auto border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900 ${sideEditor ? 'border-l' : 'border-t'}`}
+          style={{ width: sideEditor ? editorWidth : width, height: sideEditor ? height : editorHeight }}
+        >
+          <CanvasTextEditor
+            key={editor.id}
+            element={editor}
+            onFinish={(changes) => {
+              if (useCanvasStore.getState().editingTextId !== editor.id) return;
+              if (changes && (changes.text !== (editor.text ?? '') ||
+                  (changes.category !== undefined && changes.category !== (editor.category ?? 'general')))) {
+                updateElement(editor.id, changes);
+              }
+              editText(null);
+            }}
+          />
+        </div>
+      )}
     </div>
   );
 }

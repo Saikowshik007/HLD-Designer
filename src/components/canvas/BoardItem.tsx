@@ -10,10 +10,9 @@ const colors: Partial<Record<DesignElement['type'], string>> = {
   'server-stack': '#2b5f9e',
 };
 
-export function BoardItem({ item, selected, editing }: {
+export function BoardItem({ item, selected }: {
   item: DesignElement;
   selected: boolean;
-  editing: boolean;
 }) {
   const { width, height } = itemSize(item);
   const note = item.type === 'sticky-note' ? noteCategories[item.category ?? 'general'] : undefined;
@@ -40,7 +39,7 @@ export function BoardItem({ item, selected, editing }: {
       ) : (
         <Rect x={9} y={11} width={4} height={height - 22} cornerRadius={2} fill={accent} listening={false} />
       )}
-      {!editing && item.text && (
+      {item.text && (
         <Text
           x={note ? 12 : 22}
           y={note ? 33 : 8}
