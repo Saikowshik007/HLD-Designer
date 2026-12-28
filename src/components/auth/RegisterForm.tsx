@@ -11,7 +11,6 @@ export const RegisterForm = ({ onSwitchToLogin }: RegisterFormProps) => {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
-  const [llmApiKey, setLlmApiKey] = useState('');
   const [validationError, setValidationError] = useState('');
   const { register, loading, error } = useAuthStore();
 
@@ -29,13 +28,8 @@ export const RegisterForm = ({ onSwitchToLogin }: RegisterFormProps) => {
       return;
     }
 
-    if (!llmApiKey.trim()) {
-      setValidationError('LLM API Key is required');
-      return;
-    }
-
     try {
-      await register(email, password, displayName, llmApiKey);
+      await register(email, password, displayName);
     } catch (err) {
       // Error is handled by the store
     }
@@ -109,24 +103,6 @@ export const RegisterForm = ({ onSwitchToLogin }: RegisterFormProps) => {
             className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
             placeholder="••••••••"
           />
-        </div>
-
-        <div>
-          <label htmlFor="llmApiKey" className="block text-sm font-medium text-gray-700 mb-1">
-            LLM API Key <span className="text-xs text-gray-500">(OpenAI, Anthropic, etc.)</span>
-          </label>
-          <input
-            id="llmApiKey"
-            type="password"
-            value={llmApiKey}
-            onChange={(e) => setLlmApiKey(e.target.value)}
-            required
-            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-            placeholder="sk-..."
-          />
-          <p className="mt-1 text-xs text-gray-500">
-            Your API key is stored securely and only used for getting design insights
-          </p>
         </div>
 
         {(error || validationError) && (

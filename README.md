@@ -4,7 +4,7 @@ A collaborative High-Level Design (HLD) canvas application with AI-powered insig
 
 ## Interview practice journal
 
-Run `npm ci` and `npm run dev`, then open `/practice` on the Vite server. This workspace requires no Firebase configuration, account, or LLM key.
+Open **Practice journal** from the designer to browse questions and saved attempts. Practice uses the main canvas and requires no LLM key.
 
 Pick a question, draw on the 40-minute canvas, and record a debrief. **Finish and save** stores the diagram, elapsed time, notes, and self-assessment in this browser. Reopen a saved attempt to see its worked-design link, retry on a blank canvas, or compare it with another attempt for that question. Download the matching PNG and Markdown files together for review outside the app.
 
@@ -14,7 +14,7 @@ Pick a question, draw on the 40-minute canvas, and record a debrief. **Finish an
 - 🔐 **Firebase Authentication**: Secure user authentication and authorization
 - 💾 **Cloud Storage**: Save and manage multiple design projects in Firebase Firestore
 - 🤖 **AI-Powered Insights**: Get real-time feedback on your designs using your own LLM API key
-- 🔑 **User-Owned API Keys**: Each user provides their own LLM API key during registration (stored securely in Firestore)
+- 🔑 **User-Owned API Keys**: Add an LLM API key in Settings to use AI features
 - 📚 **System Design Topics**: Organized topics covering requirements, architecture, scaling, data, APIs, security, and monitoring
 - 🔍 **Smart Questions**: Pre-defined questions for each topic to guide your design process
 - 💡 **Interactive Interview Mode**: Ask questions and get expert-level insights on your current design
@@ -119,7 +119,6 @@ VITE_FIREBASE_APP_ID=your_app_id
 # VITE_LLM_API_URL=https://api.openai.com/v1/chat/completions
 ```
 
-**Note:** LLM API keys are now provided by users during registration and stored securely in their Firestore profile.
 
 ### 4. Run Development Server
 
@@ -142,8 +141,7 @@ npm run build
    - Display Name
    - Email Address
    - Password
-   - **LLM API Key** (OpenAI, Anthropic, or compatible provider)
-3. Your API key is securely stored and only used for generating design insights
+3. To use the AI assistant, add your OpenAI API key in Settings
 
 ### Creating a Design
 

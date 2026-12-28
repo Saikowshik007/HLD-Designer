@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { ChevronDown, MessageSquare, Shapes } from 'lucide-react';
 import type Konva from 'konva';
 import { useAuthStore } from '@/store/authStore';
@@ -13,7 +12,11 @@ import { getCanvasInsertionPoint, useCanvasViewport } from '@/components/canvas/
 import { ChatPanel } from '@/components/chat/ChatPanel';
 import { DesignsList } from '@/components/design/DesignsList';
 import { InterviewTopics } from '@/components/interview/InterviewTopics';
+import { PracticeJournal } from '@/components/practice/PracticeJournal';
+import { PracticeSession } from '@/components/practice/PracticeSession';
 import type { InterviewTopic } from '@/data/interviewTopics';
+import type { PracticeQuestion } from '@/data/practiceQuestions';
+import type { PracticeAttempt } from '@/services/practiceJournal';
 import type { Design, DesignElement } from '@/types';
 
 const untitled = 'Untitled Design';
@@ -27,7 +30,6 @@ export function DesignerPage() {
   const userId = user?.uid;
   const { currentDesign, saveDesign, loadDesign, loadLastDesign, createNewDesign } = useDesignStore();
   const elements = useCanvasStore((state) => state.elements);
-  const navigate = useNavigate();
   const { container, size } = useCanvasViewport();
   const diagramLayer = useRef<Konva.Layer>(null);
   const [title, setTitle] = useState(untitled);
@@ -36,12 +38,15 @@ export function DesignerPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [showDesigns, setShowDesigns] = useState(false);
+  const [journal, setJournal] = useState<{ attempt?: PracticeAttempt }>();
+  const [session, setSession] = useState<PracticeQuestion>();
+  const [boardVersion, setBoardVersion] = useState(0);
   const [showMobileTools, setShowMobileTools] = useState(false);
   const [panel, setPanel] = useState<(typeof panels)[number]['id']>('components');
   const [topic, setTopic] = useState<InterviewTopic | null>(null);
   const pendingSave = useRef(false);
   const titleRef = useRef(untitled);
-  const dirty = Boolean(saved && (saved.elements !== elements || saved.title !== title));
+  const dirty = Boolean(!session && saved && (saved.elements !== elements || saved.title !== title));
   const busy = opening || saving;
 
   const changeTitle = useCallback((value: string) => {
@@ -59,6 +64,7 @@ export function DesignerPage() {
     changeTitle(name);
     setSaved({ title: name, elements: useCanvasStore.getState().elements });
     setTopic(null);
+    setBoardVersion((version) => version + 1);
   }, [changeTitle]);
 
   useEffect(() => {
@@ -140,21 +146,33 @@ export function DesignerPage() {
     }
   }
 
+  function startPractice(question: PracticeQuestion) {
+    showDesign(null);
+    setSession(question);
+    setJournal(undefined);
+  }
+
+  function endPractice(attempt?: PracticeAttempt) {
+    showDesign(useDesignStore.getState().currentDesign);
+    setSession(undefined);
+    setJournal({ attempt });
+  }
+
   const status = saving ? 'Saving…' : opening ? 'Opening workspace…' : error ||
     (dirty ? 'Unsaved changes' : currentDesign ? 'Saved to cloud' : 'New design');
 
   return (
     <div className="flex h-dvh flex-col bg-slate-100 dark:bg-slate-950">
       <Header
-        designTitle={title}
+        designTitle={session?.title ?? title}
         onTitleChange={changeTitle}
-        saveStatus={status}
-        busy={busy}
-        ready={!opening}
+        saveStatus={session ? 'Timed practice attempt' : status}
+        busy={busy || Boolean(session)}
+        ready={!opening && !session}
         onSave={() => void save()}
         onNewDesign={newDesign}
         onShowDesigns={() => void afterSave(() => setShowDesigns(true))}
-        onPractice={() => void afterSave(() => navigate('/practice'))}
+        onPractice={() => void afterSave(() => setJournal({}))}
         onSignOut={() => void afterSave(async () => {
           try { await logout(); } catch { setError('Could not sign out.'); }
         })}
@@ -170,7 +188,7 @@ export function DesignerPage() {
         </button>
         <aside id="design-tools" aria-label="Design tools" className={`${showMobileTools ? 'flex' : 'hidden'} max-h-[28dvh] min-h-0 flex-col border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900 md:flex md:max-h-none md:w-56 md:shrink-0 md:border-r xl:w-64`}>
           <div className="flex shrink-0 gap-1 border-b border-slate-200 p-2 dark:border-slate-700">
-            {panels.map(({ id, label, icon: Icon }) => (
+            {panels.filter(({ id }) => !session || id === 'components').map(({ id, label, icon: Icon }) => (
               <button
                 key={id}
                 aria-pressed={panel === id}
@@ -182,18 +200,21 @@ export function DesignerPage() {
             ))}
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto">
-            {panel === 'components' ? <ComponentPalette getInsertionPoint={() => getCanvasInsertionPoint(diagramLayer.current)} /> : <InterviewTopics
+            {session || panel === 'components' ? <ComponentPalette getInsertionPoint={() => getCanvasInsertionPoint(diagramLayer.current)} /> : <InterviewTopics
               onSelectTopic={(value) => { setTopic(value); setShowMobileTools(false); }}
               selectedTopic={topic}
             />}
           </div>
         </aside>
-        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-          <Toolbar />
-          <div ref={container} className="min-h-0 flex-1 overflow-hidden bg-slate-200/70 p-0 dark:bg-slate-950">
-            {!opening && size.width > 4 && size.height > 4 && <Canvas width={size.width - 4} height={size.height - 4} diagramLayerRef={diagramLayer} />}
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden lg:flex-row">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <Toolbar />
+            <div ref={container} aria-label="Architecture canvas" role="region" className="min-h-0 flex-1 overflow-hidden">
+              {!opening && size.width > 4 && size.height > 4 && <Canvas key={boardVersion} width={size.width} height={size.height} diagramLayerRef={diagramLayer} />}
+            </div>
+            {!session && <ChatPanel selectedTopic={topic} />}
           </div>
-          <ChatPanel selectedTopic={topic} />
+          {session && <PracticeSession question={session} diagramLayer={diagramLayer} onFinish={endPractice} onDiscard={() => endPractice()} />}
         </main>
       </div>
       {showDesigns && <DesignsList
@@ -202,6 +223,7 @@ export function DesignerPage() {
         onClose={() => setShowDesigns(false)}
         onDeleted={(id) => { if (id === currentDesign?.id) showDesign(null); }}
       />}
+      {journal && <PracticeJournal initialAttempt={journal.attempt} onStart={startPractice} onClose={() => setJournal(undefined)} />}
     </div>
   );
 }

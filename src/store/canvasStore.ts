@@ -5,7 +5,7 @@ interface CanvasStore extends CanvasState {
   history: DesignElement[][];
   historyIndex: number;
   addElement: (element: DesignElement) => void;
-  updateElement: (id: string, updates: Partial<DesignElement>) => void;
+  updateElement: (id: string, updates: Partial<DesignElement>, options?: { bringToFront: boolean }) => void;
   deleteElement: (id: string) => void;
   selectElement: (id: string | null) => void;
   setTool: (tool: CanvasState['tool']) => void;
@@ -43,11 +43,15 @@ export const useCanvasStore = create<CanvasStore>((set, get) => ({
       };
     }),
 
-  updateElement: (id, updates) =>
+  updateElement: (id, updates, options) =>
     set((state) => {
       const newElements = state.elements.map((el) =>
         el.id === id ? { ...el, ...updates } : el
       );
+      if (options?.bringToFront) {
+        const index = newElements.findIndex((element) => element.id === id);
+        if (index >= 0) newElements.push(...newElements.splice(index, 1));
+      }
       const newHistory = state.history.slice(0, state.historyIndex + 1);
       newHistory.push(newElements);
 

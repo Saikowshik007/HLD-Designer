@@ -11,14 +11,13 @@ import { auth, db } from '@/config/firebase';
 import type { User } from '@/types';
 
 export const authService = {
-  async register(email: string, password: string, displayName: string, llmApiKey: string): Promise<User> {
+  async register(email: string, password: string, displayName: string): Promise<User> {
     const userCredential = await createUserWithEmailAndPassword(auth, email, password);
     await updateProfile(userCredential.user, { displayName });
 
     const userData: Omit<User, 'uid'> = {
       email: userCredential.user.email,
       displayName,
-      llmApiKey,
     };
 
     await setDoc(doc(db, 'users', userCredential.user.uid), userData);

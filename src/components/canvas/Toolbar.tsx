@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { useCanvasStore } from '@/store/canvasStore';
-import { MousePointer, Trash2, ZoomIn, ZoomOut, Undo, Redo, StickyNote as StickyNoteIcon, Tag, ChevronDown } from 'lucide-react';
+import { Hand, MousePointer, Trash2, Undo, Redo, StickyNote as StickyNoteIcon, Tag, ChevronDown } from 'lucide-react';
 import clsx from 'clsx';
 
 const CATEGORIES = [
@@ -11,7 +11,7 @@ const CATEGORIES = [
 ];
 
 export const Toolbar = () => {
-  const { tool, selectedId, elements, zoom, setTool, deleteElement, setZoom, undo, redo, canUndo, canRedo, updateElement } = useCanvasStore();
+  const { tool, selectedId, elements, setTool, deleteElement, undo, redo, canUndo, canRedo, updateElement } = useCanvasStore();
   const [showCategoryDropdown, setShowCategoryDropdown] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -53,11 +53,12 @@ export const Toolbar = () => {
 
   const tools = [
     { id: 'select' as const, icon: MousePointer, label: 'Select & Move' },
+    { id: 'pan' as const, icon: Hand, label: 'Pan canvas' },
     { id: 'sticky-note' as const, icon: StickyNoteIcon, label: 'Sticky Note' },
   ];
 
   return (
-    <div className="flex flex-wrap items-center gap-2 p-4 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700">
+    <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900">
       <div className="flex items-center gap-1 border-r border-gray-300 dark:border-gray-600 pr-2">
         {tools.map((t) => {
           const Icon = t.icon;
@@ -73,18 +74,14 @@ export const Toolbar = () => {
                   : 'hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200'
               )}
               title={t.label}
+              aria-label={t.label}
+              aria-pressed={isActive}
             >
               <Icon className="w-5 h-5" />
             </button>
           );
         })}
       </div>
-
-      {tool === 'select' && (
-        <div className="text-sm text-gray-500 dark:text-gray-400">
-          Drag to move • Double-click to edit text
-        </div>
-      )}
 
       {tool === 'sticky-note' && (
         <div className="text-sm text-gray-500 dark:text-gray-400">
@@ -118,26 +115,6 @@ export const Toolbar = () => {
           title="Redo (Ctrl+Y)"
         >
           <Redo className="w-5 h-5" />
-        </button>
-      </div>
-
-      <div className="flex items-center gap-1 border-r border-gray-300 dark:border-gray-600 pr-2">
-        <button
-          onClick={() => setZoom(Math.max(0.5, zoom - 0.1))}
-          className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200"
-          title="Zoom Out"
-        >
-          <ZoomOut className="w-5 h-5" />
-        </button>
-        <span className="text-sm text-gray-600 dark:text-gray-300 min-w-[3rem] text-center">
-          {Math.round(zoom * 100)}%
-        </span>
-        <button
-          onClick={() => setZoom(Math.min(2, zoom + 0.1))}
-          className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200"
-          title="Zoom In"
-        >
-          <ZoomIn className="w-5 h-5" />
         </button>
       </div>
 

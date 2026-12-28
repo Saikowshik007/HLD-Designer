@@ -1,5 +1,6 @@
-import { useRef, useEffect, useState, type Ref } from 'react';
+import { useCallback, useRef, useEffect, useState, type Ref } from 'react';
 import { Stage, Layer, Rect, Circle, Text, Arrow, Group, Line } from 'react-konva';
+import { Maximize, Minus, Plus } from 'lucide-react';
 import { useCanvasStore } from '@/store/canvasStore';
 import type { DesignElement } from '@/types';
 import Konva from 'konva';
@@ -16,6 +17,10 @@ interface CanvasProps {
   width: number;
   height: number;
 }
+
+const viewButton = 'rounded-md p-1.5 text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:text-slate-200 dark:hover:bg-slate-700';
+const minimumZoom = 0.1;
+const maximumZoom = 2;
 
 export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
   const {
@@ -43,7 +48,17 @@ export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
   const [stagePos, setStagePos] = useState({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState(false);
 
-  // Handle Ctrl+Scroll for zoom
+  const zoomAt = useCallback((value: number, point: { x: number; y: number }) => {
+    const next = Math.max(minimumZoom, Math.min(maximumZoom, value));
+    const ratio = next / zoom;
+    if (ratio === 1) return;
+    setStagePos((current) => ({
+      x: point.x - (point.x - current.x) * ratio,
+      y: point.y - (point.y - current.y) * ratio,
+    }));
+    setZoom(next);
+  }, [zoom, setZoom]);
+
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
@@ -51,13 +66,11 @@ export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
     const handleWheel = (e: WheelEvent) => {
       if (e.ctrlKey || e.metaKey) {
         e.preventDefault();
-        const scaleBy = 1.1;
-        const oldZoom = zoom;
-        const newZoom = e.deltaY < 0
-          ? Math.min(2, oldZoom * scaleBy)
-          : Math.max(0.5, oldZoom / scaleBy);
-
-        setZoom(newZoom);
+        const origin = stage.container().getBoundingClientRect();
+        zoomAt(e.deltaY < 0 ? zoom * 1.1 : zoom / 1.1, {
+          x: e.clientX - origin.left,
+          y: e.clientY - origin.top,
+        });
       }
     };
 
@@ -67,7 +80,47 @@ export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
     return () => {
       container.removeEventListener('wheel', handleWheel);
     };
-  }, [zoom, setZoom]);
+  }, [zoom, zoomAt]);
+
+  function fitBoard() {
+    const stage = stageRef.current;
+    if (!stage || elements.length === 0) return;
+    const layer = stage.getLayers()[0];
+    const bounds = layer.getClientRect({ relativeTo: stage });
+    const availableWidth = Math.max(1, width - 64);
+    const availableHeight = Math.max(1, height - 96);
+    const next = Math.min(1, availableWidth / Math.max(1, bounds.width), availableHeight / Math.max(1, bounds.height));
+    setStagePos({
+      x: width / 2 - (bounds.x + bounds.width / 2) * next,
+      y: (height - 32) / 2 - (bounds.y + bounds.height / 2) * next,
+    });
+    setZoom(next);
+  }
+
+  function activateCanvas() {
+    if (tool === 'select') {
+      selectElement(null);
+      setEditingTextId(null);
+      return;
+    }
+    if (tool !== 'sticky-note') return;
+    const pos = stageRef.current?.getRelativePointerPosition();
+    if (!pos) return;
+    const id = crypto.randomUUID();
+    addElement({
+      id,
+      type: 'sticky-note',
+      x: pos.x,
+      y: pos.y,
+      width: 200,
+      height: 150,
+      text: 'Add your requirements or notes here...',
+      fontSize: 14,
+      category: 'general',
+    });
+    setTool('select');
+    selectElement(id);
+  }
 
   const findNearestSideFromCenter = (element: DesignElement): 'left' | 'right' | 'top' | 'bottom' => {
     // Find the side closest to the center of the element
@@ -239,8 +292,8 @@ export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
       // If no text node, calculate position from element directly
       const stageBox = stage.container().getBoundingClientRect();
 
-      let textX = element.x;
-      let textY = element.y;
+      let textX = element.x * zoom;
+      let textY = element.y * zoom;
 
       if (element.type === 'rectangle') {
         textX = (element.x + (element.width || 120) / 2) * zoom;
@@ -257,9 +310,9 @@ export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
       document.body.appendChild(textarea);
 
       textarea.value = element.text || '';
-      textarea.style.position = 'absolute';
-      textarea.style.top = stageBox.top + textY + 'px';
-      textarea.style.left = stageBox.left + textX + 'px';
+      textarea.style.position = 'fixed';
+      textarea.style.top = stageBox.top + stage.y() + textY + 'px';
+      textarea.style.left = stageBox.left + stage.x() + textX + 'px';
       textarea.style.transform = 'translate(-50%, -50%)';
       textarea.style.fontSize = (element.fontSize || 14) * zoom + 'px';
       textarea.style.border = '2px solid #0284c7';
@@ -309,7 +362,7 @@ export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
     document.body.appendChild(textarea);
 
     textarea.value = element.text || '';
-    textarea.style.position = 'absolute';
+    textarea.style.position = 'fixed';
     textarea.style.top = stageBox.top + textPosition.y + 'px';
     textarea.style.left = stageBox.left + textPosition.x + 'px';
     textarea.style.fontSize = (element.fontSize || 14) * zoom + 'px';
@@ -404,12 +457,7 @@ export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
           onSelect={() => {
             selectElement(element.id);
           }}
-          onDragEnd={(e: any) => {
-            updateElement(element.id, {
-              x: e.target.x(),
-              y: e.target.y(),
-            });
-          }}
+          onMove={(position) => updateElement(element.id, position, { bringToFront: true })}
           onDblClick={() => {
             setEditingTextId(element.id);
           }}
@@ -636,12 +684,20 @@ export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
   };
 
   const shapes = elements.filter(el => el.type !== 'connector');
+  const selectedNote = shapes.find((element) => element.id === selectedId && element.type === 'sticky-note');
+  const renderedShapes = selectedNote ? [...shapes.filter((element) => element !== selectedNote), selectedNote] : shapes;
   const connectors = elements.filter(el => el.type === 'connector');
 
+  const center = { x: width / 2, y: height / 2 };
+  const grid = 24 * zoom * Math.max(1, Math.ceil(12 / (24 * zoom)));
   return (
     <div
-      className="border-2 border-gray-300 dark:border-gray-600 rounded-lg overflow-hidden bg-white dark:bg-gray-800 shadow-sm"
-      style={{ cursor: isPanning ? 'grabbing' : 'default' }}
+      className="relative overflow-hidden bg-slate-100 [--board-dot:#bac8d8] dark:bg-slate-950 dark:[--board-dot:#35465c]"
+      style={{
+        backgroundImage: 'radial-gradient(circle, var(--board-dot) 1px, transparent 1px)',
+        backgroundSize: `${grid}px ${grid}px`,
+        backgroundPosition: `${stagePos.x}px ${stagePos.y}px`,
+      }}
     >
       <Stage
         ref={stageRef}
@@ -651,10 +707,10 @@ export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
         scaleY={zoom}
         x={stagePos.x}
         y={stagePos.y}
-        draggable={false}
+        draggable={tool === 'pan' || isPanning}
         onMouseDown={(e) => {
           // Only start panning if clicking on the stage (not on a shape)
-          if (e.target === e.target.getStage()) {
+          if (tool === 'select' && e.target === stageRef.current) {
             const stage = stageRef.current;
             if (stage) {
               stage.draggable(true);
@@ -664,7 +720,7 @@ export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
         }}
         onMouseUp={() => {
           const stage = stageRef.current;
-          if (stage) {
+          if (stage && tool === 'select') {
             stage.draggable(false);
             setIsPanning(false);
           }
@@ -680,94 +736,21 @@ export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
         onMouseEnter={(e) => {
           if (!isPanning) {
             const container = e.target.getStage()?.container();
-            if (container) container.style.cursor = 'grab';
+            if (container) container.style.cursor = tool === 'sticky-note' ? 'crosshair' : 'grab';
           }
         }}
         onMouseLeave={(e) => {
           const container = e.target.getStage()?.container();
           if (container) container.style.cursor = 'default';
         }}
-        onClick={() => {
-          if (tool === 'sticky-note') {
-            const stage = stageRef.current;
-            if (!stage) return;
-
-            const pos = stage.getRelativePointerPosition();
-            if (!pos) return;
-
-            const newNote: DesignElement = {
-              id: `sticky-note-${Date.now()}`,
-              type: 'sticky-note',
-              x: pos.x,
-              y: pos.y,
-              width: 200,
-              height: 150,
-              text: 'Add your requirements or notes here...',
-              fontSize: 14,
-              category: 'general',
-            };
-
-            addElement(newNote);
-            setTool('select');
-          } else {
-            selectElement(null);
-            setEditingTextId(null);
-          }
-        }}
+        onClick={activateCanvas}
+        onTap={activateCanvas}
         onMouseMove={handleMouseMove}
       >
-        <Layer ref={diagramLayerRef}>
+        <Layer ref={diagramLayerRef} listening={tool !== 'pan'}>
           {connectors.map(renderConnector)}
-          {shapes.map(renderShape)}
+          {renderedShapes.map(renderShape)}
 
-          {/* Empty canvas instructions - fade when elements exist */}
-          {elements.length === 0 && (
-            <Group opacity={0.8}>
-              <Text
-                x={width / (2 * zoom) - 200}
-                y={height / (2 * zoom) - 100}
-                width={400}
-                text="Welcome to HLD Designer!"
-                fontSize={28}
-                fontStyle="bold"
-                fill="#374151"
-                align="center"
-                listening={false}
-              />
-              <Text
-                x={width / (2 * zoom) - 250}
-                y={height / (2 * zoom) - 50}
-                width={500}
-                text="Get started by adding components from the left panel"
-                fontSize={16}
-                fill="#6b7280"
-                align="center"
-                listening={false}
-              />
-              <Text
-                x={width / (2 * zoom) - 250}
-                y={height / (2 * zoom) + 20}
-                width={500}
-                text="💡 Tips:"
-                fontSize={14}
-                fontStyle="bold"
-                fill="#374151"
-                align="center"
-                listening={false}
-              />
-              <Text
-                x={width / (2 * zoom) - 250}
-                y={height / (2 * zoom) + 45}
-                width={500}
-                text={"• Click & drag shapes to move them\n• Ctrl+Click to create connectors\n• Double-click to edit labels\n• Ctrl+Scroll to zoom\n• Click & drag canvas to pan"}
-                fontSize={13}
-                fill="#6b7280"
-                align="center"
-                lineHeight={1.6}
-                listening={false}
-              />
-            </Group>
-          )}
         </Layer>
 
         {/* Separate layer for temporary connector line (always on top) */}
@@ -810,6 +793,23 @@ export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
           )}
         </Layer>
       </Stage>
+      {elements.length === 0 && (
+        <p className="pointer-events-none absolute inset-x-4 top-1/2 -translate-y-1/2 text-center text-sm font-medium text-slate-600 dark:text-slate-300">
+          Add a component or place a sticky note to start.
+        </p>
+      )}
+      <div role="group" aria-label="Canvas view" className="absolute bottom-3 right-3 flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-1 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+        <button className={viewButton} aria-label="Zoom out" title="Zoom out" disabled={zoom <= minimumZoom} onClick={() => zoomAt(zoom / 1.15, center)}>
+          <Minus aria-hidden="true" className="h-4 w-4" />
+        </button>
+        <span className="min-w-12 text-center text-xs tabular-nums text-slate-700 dark:text-slate-200">{Math.round(zoom * 100)}%</span>
+        <button className={viewButton} aria-label="Zoom in" title="Zoom in" disabled={zoom >= maximumZoom} onClick={() => zoomAt(zoom * 1.15, center)}>
+          <Plus aria-hidden="true" className="h-4 w-4" />
+        </button>
+        <button className={viewButton} aria-label="Fit to board" title="Fit to board" disabled={elements.length === 0} onClick={fitBoard}>
+          <Maximize aria-hidden="true" className="h-4 w-4" />
+        </button>
+      </div>
     </div>
   );
 };

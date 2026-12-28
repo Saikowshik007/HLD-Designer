@@ -5,7 +5,7 @@ interface StickyNoteProps {
   element: DesignElement;
   isSelected: boolean;
   onSelect: () => void;
-  onDragEnd: (e: any) => void;
+  onMove: (position: { x: number; y: number }) => void;
   onDblClick: () => void;
 }
 
@@ -23,7 +23,7 @@ const CATEGORY_STROKE = {
   'general': '#818cf8',
 };
 
-export const StickyNote = ({ element, isSelected, onSelect, onDragEnd, onDblClick }: StickyNoteProps) => {
+export const StickyNote = ({ element, isSelected, onSelect, onMove, onDblClick }: StickyNoteProps) => {
   const width = element.width || 200;
   const height = element.height || 150;
   const category = element.category || 'general';
@@ -46,31 +46,10 @@ export const StickyNote = ({ element, isSelected, onSelect, onDragEnd, onDblClic
         e.cancelBubble = true;
         onSelect();
       }}
-      onDragStart={(e) => {
-        e.target.to({
-          scaleX: 1.05,
-          scaleY: 1.05,
-          rotation: 2,
-          shadowOffsetX: 10,
-          shadowOffsetY: 10,
-          shadowBlur: 20,
-          shadowOpacity: 0.3,
-          duration: 0.1,
-        });
-      }}
+      onDragStart={onSelect}
       onDragEnd={(e) => {
         e.cancelBubble = true;
-        e.target.to({
-          scaleX: 1,
-          scaleY: 1,
-          rotation: 0,
-          shadowOffsetX: 2,
-          shadowOffsetY: 2,
-          shadowBlur: 5,
-          shadowOpacity: 0.3,
-          duration: 0.2,
-        });
-        onDragEnd(e);
+        onMove(e.currentTarget.position());
       }}
       onDblClick={(e) => {
         e.cancelBubble = true;
@@ -79,28 +58,6 @@ export const StickyNote = ({ element, isSelected, onSelect, onDragEnd, onDblClic
       onDblTap={(e) => {
         e.cancelBubble = true;
         onDblClick();
-      }}
-      onMouseEnter={(e) => {
-        const group = e.target.findAncestor('Group');
-        if (group) {
-          group.to({
-            scaleX: 1.03,
-            scaleY: 1.03,
-            rotation: -1,
-            duration: 0.15,
-          });
-        }
-      }}
-      onMouseLeave={(e) => {
-        const group = e.target.findAncestor('Group');
-        if (group) {
-          group.to({
-            scaleX: 1,
-            scaleY: 1,
-            rotation: 0,
-            duration: 0.15,
-          });
-        }
       }}
     >
       {/* Shadow effect */}

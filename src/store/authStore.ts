@@ -7,7 +7,7 @@ interface AuthStore extends AuthState {
   setLoading: (loading: boolean) => void;
   setError: (error: string | null) => void;
   login: (email: string, password: string) => Promise<void>;
-  register: (email: string, password: string, displayName: string, llmApiKey: string) => Promise<void>;
+  register: (email: string, password: string, displayName: string) => Promise<void>;
   logout: () => Promise<void>;
   initialize: () => () => void;
 }
@@ -35,10 +35,10 @@ export const useAuthStore = create<AuthStore>((set) => ({
     }
   },
 
-  register: async (email, password, displayName, llmApiKey) => {
+  register: async (email, password, displayName) => {
     set({ loading: true, error: null });
     try {
-      const user = await authService.register(email, password, displayName, llmApiKey);
+      const user = await authService.register(email, password, displayName);
       set({ user, loading: false });
     } catch (error) {
       set({
