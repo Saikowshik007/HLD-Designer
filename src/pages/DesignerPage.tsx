@@ -38,6 +38,7 @@ export function DesignerPage() {
   const [showMobileTools, setShowMobileTools] = useState(false);
   const [panel, setPanel] = useState<(typeof panels)[number]['id']>('components');
   const [topic, setTopic] = useState<InterviewTopic | null>(null);
+  const [assistantOpen, setAssistantOpen] = useState(false);
   const pendingSave = useRef(false);
   const titleRef = useRef(untitled);
   const dirty = Boolean(saved && (saved.elements !== elements || saved.title !== title));
@@ -192,17 +193,30 @@ export function DesignerPage() {
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto">
             {panel === 'components' ? <ComponentPalette onAdd={insertItem} disabled={!boardReady} /> : <InterviewTopics
-              onSelectTopic={(value) => { setTopic(value); setShowMobileTools(false); }}
+              onSelectTopic={(value) => { setTopic(value); setAssistantOpen(true); setShowMobileTools(false); }}
               selectedTopic={topic}
             />}
           </div>
         </aside>
-        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-          <Toolbar ready={boardReady} onAddNote={() => insertItem({ type: 'sticky-note', x: 0, y: 0, width: 200, height: 144, text: '', category: 'general' })} />
-          <div ref={container} aria-label="Architecture canvas" role="region" className="min-h-0 flex-1 overflow-hidden">
-            {boardReady && <Canvas key={boardVersion} width={size.width} height={size.height} boardRef={board} />}
+        <main className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${assistantOpen ? 'xl:flex-row' : ''}`}>
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <Toolbar ready={boardReady} onAddNote={() => insertItem({ type: 'sticky-note', x: 0, y: 0, width: 200, height: 144, text: '', category: 'general' })} />
+            <div ref={container} aria-label="Architecture canvas" role="region" className="min-h-0 flex-1 overflow-hidden">
+              {boardReady && <Canvas key={boardVersion} width={size.width} height={size.height} boardRef={board} />}
+            </div>
           </div>
-          <ChatPanel selectedTopic={topic} />
+          <ChatPanel
+            key={boardVersion}
+            selectedTopic={topic}
+            open={assistantOpen}
+            onOpen={() => setAssistantOpen(true)}
+            onClose={() => setAssistantOpen(false)}
+            boardReady={boardReady && (Boolean(currentDesign) || !saving)}
+            saveNewDesign={async () => {
+              await save();
+              return useDesignStore.getState().currentDesign?.id;
+            }}
+          />
         </main>
       </div>
       {showDesigns && <DesignsList

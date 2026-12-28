@@ -24,7 +24,7 @@ Choose a topic in **Interview** and work on the main canvas. The assistant opens
 - **Canvas**: Konva + React Konva
 - **Styling**: Tailwind CSS
 - **Backend**: Firebase (Auth + Firestore)
-- **AI Integration**: OpenAI/Custom LLM API
+- **AI Integration**: OpenAI Chat Completions API
 - **Build Tool**: Vite
 - **Routing**: React Router
 
@@ -41,8 +41,8 @@ src/
 │   │   └── Toolbar.tsx
 │   ├── design/            # Design management
 │   │   └── DesignsList.tsx
-│   ├── insights/          # AI insights panel
-│   │   └── InsightPanel.tsx
+│   ├── chat/              # Practice and interview assistant
+│   │   └── ChatPanel.tsx
 │   ├── layout/            # Layout components
 │   │   └── Header.tsx
 │   └── topics/            # System design topics
@@ -57,7 +57,8 @@ src/
 ├── services/
 │   ├── authService.ts     # Authentication service
 │   ├── designService.ts   # Design persistence service
-│   └── llmService.ts      # LLM integration service
+│   ├── chatService.ts     # Saved design conversations
+│   └── designAssistant.ts # Design review and interview requests
 ├── store/
 │   ├── authStore.ts       # Auth state management
 │   ├── canvasStore.ts     # Canvas state management
@@ -113,8 +114,6 @@ VITE_FIREBASE_STORAGE_BUCKET=your_storage_bucket
 VITE_FIREBASE_MESSAGING_SENDER_ID=your_sender_id
 VITE_FIREBASE_APP_ID=your_app_id
 
-# Optional: Override the default LLM API URL (defaults to OpenAI)
-# VITE_LLM_API_URL=https://api.openai.com/v1/chat/completions
 ```
 
 
@@ -154,13 +153,11 @@ npm run build
 - Ctrl-drag or Command-drag between components to connect them.
 - Select an item and click **Delete** or press Delete to remove it.
 
-### Getting AI Insights
+### Using the AI Assistant
 
-1. Draw your architecture on the canvas
-2. Browse system design topics in the left panel
-3. Click on a predefined question OR type your own
-4. Click "Get Insights" to receive AI-powered feedback
-5. Review suggestions and improve your design
+1. Add your OpenAI API key in **Workspace → Settings**. Choose GPT-5.4 mini for everyday coaching or GPT-5.4 for deeper reviews.
+2. Open the assistant or pick a topic from the left panel. In **Practice**, ask a question or click **Review design** for feedback based on the current canvas.
+3. Switch to **Interview** to start a guided session and use **Evaluate interview** to get a debrief. Conversations are saved with each design.
 
 ### Managing Designs
 

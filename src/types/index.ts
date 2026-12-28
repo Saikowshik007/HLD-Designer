@@ -4,10 +4,6 @@ export interface User {
   displayName: string | null;
   llmApiKey?: string;
   llmModel?: string;
-  voiceLanguage?: string;
-  voiceAutoSpeak?: boolean;
-  voiceRate?: number;
-  voicePitch?: number;
   theme?: 'light' | 'dark';
 }
 
@@ -56,21 +52,6 @@ export interface SystemDesignTopic {
   description: string;
   questions: string[];
   category: 'requirements' | 'architecture' | 'scaling' | 'data' | 'api' | 'security' | 'monitoring';
-}
-
-export interface LLMInsightRequest {
-  designElements: DesignElement[];
-  question: string;
-  context?: {
-    topic?: SystemDesignTopic;
-    previousInsights?: string[];
-  };
-}
-
-export interface LLMInsightResponse {
-  insight: string;
-  suggestions: string[];
-  timestamp: number;
 }
 
 export interface CanvasState {

@@ -39,11 +39,7 @@ export const authService = {
       email: userCredential.user.email,
       displayName: userCredential.user.displayName,
       llmApiKey: userData?.llmApiKey,
-      llmModel: userData?.llmModel || 'gpt-4o',
-      voiceLanguage: userData?.voiceLanguage || 'en-US',
-      voiceAutoSpeak: userData?.voiceAutoSpeak || false,
-      voiceRate: userData?.voiceRate || 0.95,
-      voicePitch: userData?.voicePitch || 1.1,
+      llmModel: userData?.llmModel,
       theme: userData?.theme || 'light',
     };
   },
@@ -53,10 +49,6 @@ export const authService = {
     settings: {
       llmApiKey?: string;
       llmModel?: string;
-      voiceLanguage?: string;
-      voiceAutoSpeak?: boolean;
-      voiceRate?: number;
-      voicePitch?: number;
       theme?: 'light' | 'dark';
     }
   ): Promise<void> {
@@ -78,11 +70,7 @@ export const authService = {
           email: firebaseUser.email,
           displayName: firebaseUser.displayName,
           llmApiKey: userData?.llmApiKey,
-          llmModel: userData?.llmModel || 'gpt-4o',
-          voiceLanguage: userData?.voiceLanguage || 'en-US',
-          voiceAutoSpeak: userData?.voiceAutoSpeak || false,
-          voiceRate: userData?.voiceRate || 0.95,
-          voicePitch: userData?.voicePitch || 1.1,
+          llmModel: userData?.llmModel,
           theme: userData?.theme || 'light',
         });
       } else {
@@ -102,11 +90,7 @@ export const authService = {
         email: firebaseUser.email,
         displayName: firebaseUser.displayName,
         llmApiKey: userData?.llmApiKey,
-        llmModel: userData?.llmModel || 'gpt-4o',
-        voiceLanguage: userData?.voiceLanguage || 'en-US',
-        voiceAutoSpeak: userData?.voiceAutoSpeak || false,
-        voiceRate: userData?.voiceRate || 0.95,
-        voicePitch: userData?.voicePitch || 1.1,
+        llmModel: userData?.llmModel,
         theme: userData?.theme || 'light',
       };
     }

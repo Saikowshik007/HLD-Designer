@@ -59,7 +59,7 @@ export const useDesignStore = create<DesignStore>((set, get) => ({
     }
   },
 
-  updateDesign: async (userId, designId, updates) => {
+  updateDesign: async (_userId, designId, updates) => {
     try {
       await designService.updateDesign(designId, updates);
 
