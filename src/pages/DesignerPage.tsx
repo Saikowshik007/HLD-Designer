@@ -27,7 +27,7 @@ export function DesignerPage() {
   const { currentDesign, saveDesign, loadDesign, loadLastDesign, createNewDesign } = useDesignStore();
   const elements = useCanvasStore((state) => state.elements);
   const { container, size } = useCanvasViewport();
-  const diagramLayer = useRef<Konva.Layer>(null);
+  const board = useRef<Konva.Group>(null);
   const [title, setTitle] = useState(untitled);
   const [saved, setSaved] = useState<{ elements: DesignElement[]; title: string }>();
   const [opening, setOpening] = useState(true);
@@ -140,7 +140,7 @@ export function DesignerPage() {
   }
 
   function insertItem(item: Omit<DesignElement, 'id'>) {
-    const position = getCanvasInsertionPoint(diagramLayer.current, item);
+    const position = getCanvasInsertionPoint(board.current, item);
     if (!position) return;
     const id = crypto.randomUUID();
     const canvas = useCanvasStore.getState();
@@ -200,7 +200,7 @@ export function DesignerPage() {
         <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <Toolbar ready={boardReady} onAddNote={() => insertItem({ type: 'sticky-note', x: 0, y: 0, width: 200, height: 144, text: '', category: 'general' })} />
           <div ref={container} aria-label="Architecture canvas" role="region" className="min-h-0 flex-1 overflow-hidden">
-            {boardReady && <Canvas key={boardVersion} width={size.width} height={size.height} diagramLayerRef={diagramLayer} />}
+            {boardReady && <Canvas key={boardVersion} width={size.width} height={size.height} boardRef={board} />}
           </div>
           <ChatPanel selectedTopic={topic} />
         </main>

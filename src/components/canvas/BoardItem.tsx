@@ -1,4 +1,4 @@
-import { Group, Rect, Text } from 'react-konva';
+import { Rect, Text } from 'react-konva';
 import { noteCategories } from '@/data/noteCategories';
 import type { DesignElement } from '@/types';
 import { itemSize } from './boardGeometry';
@@ -21,7 +21,7 @@ export function BoardItem({ item, selected }: {
   const heading = note?.label;
 
   return (
-    <Group id={item.id} x={item.x} y={item.y}>
+    <>
       <Rect
         width={width}
         height={height}
@@ -55,6 +55,6 @@ export function BoardItem({ item, selected }: {
           listening={false}
         />
       )}
-    </Group>
+    </>
   );
 }

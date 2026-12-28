@@ -3,12 +3,12 @@ import type Konva from 'konva';
 import type { DesignElement } from '@/types';
 import { itemSize } from './boardGeometry';
 
-export function getCanvasInsertionPoint(layer: Konva.Layer | null, component: Omit<DesignElement, 'id'>) {
-  const stage = layer?.getStage();
-  if (!layer || !stage) return;
+export function getCanvasInsertionPoint(board: Konva.Group | null, component: Omit<DesignElement, 'id'>) {
+  const stage = board?.getStage();
+  if (!board || !stage) return;
 
   const inset = 16;
-  const inverse = stage.getAbsoluteTransform().copy().invert();
+  const inverse = board.getAbsoluteTransform().copy().invert();
   const start = inverse.point({ x: inset, y: inset });
   const end = inverse.point({ x: stage.width() - inset, y: stage.height() - inset });
   const preferred = inverse.point({ x: stage.width() / 3, y: stage.height() / 3 });
@@ -19,11 +19,11 @@ export function getCanvasInsertionPoint(layer: Konva.Layer | null, component: Om
     x: Math.max(start.x, Math.min(maxX, preferred.x)),
     y: Math.max(start.y, Math.min(maxY, preferred.y)),
   };
-  const occupied = layer.getChildren()
+  const occupied = board.getChildren()
     .filter((node) => node.getClassName() === 'Group')
-    .map((node) => node.getClientRect({ relativeTo: stage, skipShadow: true }));
-  const gap = 12 / stage.scaleX();
-  const step = 28 / stage.scaleX();
+    .map((node) => node.getClientRect({ relativeTo: board, skipShadow: true }));
+  const gap = 12 / board.scaleX();
+  const step = 28 / board.scaleX();
 
   function overlapAt(x: number, y: number) {
     return occupied.reduce((total, box) => {
