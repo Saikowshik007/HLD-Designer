@@ -9,7 +9,7 @@ interface AuthStore extends AuthState {
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, password: string, displayName: string, llmApiKey: string) => Promise<void>;
   logout: () => Promise<void>;
-  initialize: () => void;
+  initialize: () => () => void;
 }
 
 export const useAuthStore = create<AuthStore>((set) => ({
@@ -64,7 +64,7 @@ export const useAuthStore = create<AuthStore>((set) => ({
   },
 
   initialize: () => {
-    authService.onAuthStateChange((user) => {
+    return authService.onAuthStateChange((user) => {
       set({ user, loading: false });
     });
   },

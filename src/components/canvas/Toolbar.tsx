@@ -35,7 +35,7 @@ export const Toolbar = () => {
   ];
 
   return (
-    <div className="flex items-center gap-2 p-4 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700">
+    <div className="flex flex-wrap items-center gap-2 p-4 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700">
       <div className="flex items-center gap-1 border-r border-gray-300 dark:border-gray-600 pr-2">
         {tools.map((t) => {
           const Icon = t.icon;

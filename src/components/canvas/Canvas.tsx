@@ -1,4 +1,4 @@
-import { useRef, useEffect, useState } from 'react';
+import { useRef, useEffect, useState, type Ref } from 'react';
 import { Stage, Layer, Rect, Circle, Text, Arrow, Group, Line } from 'react-konva';
 import { useCanvasStore } from '@/store/canvasStore';
 import type { DesignElement } from '@/types';
@@ -12,11 +12,12 @@ import { DiamondShape } from './shapes/DiamondShape';
 import { CubeShape } from './shapes/CubeShape';
 
 interface CanvasProps {
+  diagramLayerRef?: Ref<Konva.Layer>;
   width: number;
   height: number;
 }
 
-export const Canvas = ({ width, height }: CanvasProps) => {
+export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
   const {
     elements,
     selectedId,
@@ -681,6 +682,7 @@ export const Canvas = ({ width, height }: CanvasProps) => {
           handleMouseUp(null);
         }}
         onDragEnd={(e) => {
+          if (e.target !== stageRef.current) return;
           setStagePos({
             x: e.target.x(),
             y: e.target.y(),
@@ -701,14 +703,14 @@ export const Canvas = ({ width, height }: CanvasProps) => {
             const stage = stageRef.current;
             if (!stage) return;
 
-            const pos = stage.getPointerPosition();
+            const pos = stage.getRelativePointerPosition();
             if (!pos) return;
 
             const newNote: DesignElement = {
               id: `sticky-note-${Date.now()}`,
               type: 'sticky-note',
-              x: pos.x / zoom,
-              y: pos.y / zoom,
+              x: pos.x,
+              y: pos.y,
               width: 200,
               height: 150,
               text: 'Add your requirements or notes here...',
@@ -725,7 +727,7 @@ export const Canvas = ({ width, height }: CanvasProps) => {
         }}
         onMouseMove={handleMouseMove}
       >
-        <Layer>
+        <Layer ref={diagramLayerRef}>
           {connectors.map(renderConnector)}
           {shapes.map(renderShape)}
 

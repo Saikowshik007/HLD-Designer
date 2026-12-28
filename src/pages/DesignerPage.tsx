@@ -62,19 +62,23 @@ export const DesignerPage = () => {
 
   // Save only when there are unsaved changes to canvas
   useEffect(() => {
-    if (!hasUnsavedChanges.current || !user || elements.length === 0) {
+    if (!hasUnsavedChanges.current || !user || (elements.length === 0 && !currentDesign)) {
       return;
     }
 
     const saveTimeout = setTimeout(async () => {
       if (hasUnsavedChanges.current) {
-        await saveDesign(user.uid, elements, designTitle);
         hasUnsavedChanges.current = false;
+        try {
+          await saveDesign(user.uid, elements, designTitle);
+        } catch {
+          hasUnsavedChanges.current = true;
+        }
       }
     }, 1000); // Wait 1 second after last canvas change
 
     return () => clearTimeout(saveTimeout);
-  }, [elements, user, saveDesign, designTitle]); // designTitle in deps but doesn't trigger hasUnsavedChanges
+  }, [elements, user, saveDesign, designTitle, currentDesign]);
 
   const updateCanvasSize = useCallback(() => {
     if (canvasContainerRef.current) {

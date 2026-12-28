@@ -4,7 +4,9 @@ import { useCanvasStore } from '@/store/canvasStore';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import clsx from 'clsx';
 
-export const ComponentPalette = () => {
+export const ComponentPalette = ({ getInsertionPoint }: {
+  getInsertionPoint?: () => { x: number; y: number } | undefined;
+}) => {
   const { addElement } = useCanvasStore();
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(
     new Set(['storage', 'compute', 'network'])
@@ -29,9 +31,9 @@ export const ComponentPalette = () => {
   };
 
   const handleComponentClick = (template: ComponentTemplate) => {
-    const centerX = 400;
-    const centerY = 300;
-    const component = template.createComponent(centerX, centerY);
+    const point = getInsertionPoint ? getInsertionPoint() : { x: 400, y: 300 };
+    if (!point) return;
+    const component = template.createComponent(point.x, point.y);
     addElement({
       ...component,
       id: `${template.id}-${Date.now()}`,

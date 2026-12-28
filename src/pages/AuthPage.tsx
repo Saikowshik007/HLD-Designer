@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { LoginForm } from '@/components/auth/LoginForm';
 import { RegisterForm } from '@/components/auth/RegisterForm';
 import { Footer } from '@/components/layout/Footer';
@@ -15,6 +16,9 @@ export const AuthPage = () => {
           ) : (
             <RegisterForm onSwitchToLogin={() => setIsLogin(true)} />
           )}
+          <Link className="mt-4 block text-center font-medium text-primary-700 underline" to="/practice">
+            Practice without an account
+          </Link>
         </div>
       </div>
       <Footer />

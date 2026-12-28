@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuthStore } from '@/store/authStore';
 import { LogOut, Save, FileText, FilePlus, Edit2, Settings, Menu, X } from 'lucide-react';
 import { useCanvasStore } from '@/store/canvasStore';
@@ -82,6 +83,7 @@ export const Header = ({ onSave, onShowDesigns, onNewDesign, designTitle, onTitl
 
           {/* Desktop Navigation */}
           <div className="hidden lg:flex items-center gap-3">
+            <Link className="px-4 py-2 text-primary-700 hover:underline dark:text-primary-300" to="/practice">Practice</Link>
             {onNewDesign && (
               <button
                 onClick={onNewDesign}
@@ -145,6 +147,7 @@ export const Header = ({ onSave, onShowDesigns, onNewDesign, designTitle, onTitl
         {/* Mobile Menu */}
         {showMobileMenu && (
           <div className="lg:hidden mt-4 pt-4 border-t border-gray-200 space-y-2">
+            <Link className="block px-4 py-2 text-primary-700 hover:underline dark:text-primary-300" to="/practice">Practice</Link>
             {/* Title Edit on Mobile */}
             <div className="md:hidden flex items-center gap-2 text-sm text-gray-600 mb-3">
               <FileText className="w-4 h-4 flex-shrink-0" />
