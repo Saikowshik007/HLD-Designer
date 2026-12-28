@@ -39,6 +39,7 @@ export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
   } = useCanvasStore();
 
   const stageRef = useRef<Konva.Stage>(null);
+  const lastTap = useRef<{ id: string; time: number }>();
   const [draggingConnector, setDraggingConnector] = useState<{
     startElementId: string;
     startAnchor: 'left' | 'right' | 'top' | 'bottom';
@@ -48,7 +49,6 @@ export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
     currentY: number;
   } | null>(null);
   const [stagePos, setStagePos] = useState({ x: 0, y: 0 });
-  const [isPanning, setIsPanning] = useState(false);
 
   const zoomAt = useCallback((value: number, point: { x: number; y: number }) => {
     const next = Math.max(minimumZoom, Math.min(maximumZoom, value));
@@ -100,6 +100,7 @@ export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
   }
 
   function activateCanvas() {
+    lastTap.current = undefined;
     if (tool === 'select') {
       selectElement(null);
       editText(null);
@@ -125,8 +126,20 @@ export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
   }
 
   function selectObject(id: string) {
-    if (tool === 'pan') setTool('select');
+    lastTap.current = undefined;
+    if (tool === 'sticky-note') setTool('select');
     selectElement(id);
+  }
+
+  function tapObject(id: string) {
+    const time = performance.now();
+    const previous = lastTap.current;
+    selectObject(id);
+    if (previous?.id === id && time - previous.time < 400) {
+      editText(id);
+    } else {
+      lastTap.current = { id, time };
+    }
   }
 
   const findNearestSideFromCenter = (element: DesignElement): 'left' | 'right' | 'top' | 'bottom' => {
@@ -328,8 +341,8 @@ export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
           element={element}
           isSelected={isSelected}
           isEditing={isEditing}
-          panMode={tool === 'pan'}
           onSelect={() => selectObject(element.id)}
+          onTouchSelect={() => tapObject(element.id)}
           onMove={(position) => updateElement(element.id, position, { bringToFront: true })}
           onEdit={() => editText(element.id)}
         />
@@ -341,30 +354,30 @@ export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
         key={element.id}
         x={element.x}
         y={element.y}
-        draggable={tool !== 'pan' && !draggingConnector && !isEditing}
+        draggable={!draggingConnector && !isEditing}
         onClick={(e) => {
           e.cancelBubble = true;
           selectObject(element.id);
         }}
         onMouseDown={(e) => {
-          if (tool === 'pan') return;
           e.cancelBubble = true;
           handleMouseDown(element, e);
+        }}
+        onTouchStart={(e) => {
+          e.cancelBubble = true;
         }}
         onTap={(e) => {
           e.evt.preventDefault();
           e.cancelBubble = true;
-          selectObject(element.id);
+          tapObject(element.id);
         }}
         onDblClick={() => editText(element.id)}
-        onDblTap={() => editText(element.id)}
-        onDragStart={() => selectElement(element.id)}
+        onDragStart={() => selectObject(element.id)}
         onDragEnd={(e) => {
           e.cancelBubble = true;
-          updateElement(element.id, e.currentTarget.position());
+          updateElement(element.id, e.currentTarget.position(), { bringToFront: true });
         }}
         onMouseUp={(e) => {
-          if (tool === 'pan') return;
           e.cancelBubble = true;
           handleMouseUp(element);
         }}
@@ -476,6 +489,8 @@ export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
         pointerLength={10}
         pointerWidth={10}
         tension={0.3}
+        onMouseDown={(e) => { e.cancelBubble = true; }}
+        onTouchStart={(e) => { e.cancelBubble = true; }}
         onClick={(e) => {
           e.cancelBubble = true;
           selectObject(element.id);
@@ -504,8 +519,8 @@ export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
   };
 
   const shapes = elements.filter(el => el.type !== 'connector');
-  const selectedNote = shapes.find((element) => element.id === selectedId && element.type === 'sticky-note');
-  const renderedShapes = selectedNote ? [...shapes.filter((element) => element !== selectedNote), selectedNote] : shapes;
+  const selectedShape = shapes.find((element) => element.id === selectedId);
+  const renderedShapes = selectedShape ? [...shapes.filter((element) => element !== selectedShape), selectedShape] : shapes;
   const connectors = elements.filter(el => el.type === 'connector');
 
   const editingElement = elements.find((element) => element.id === editingTextId);
@@ -516,7 +531,7 @@ export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
   const grid = 24 * zoom * Math.max(1, Math.ceil(12 / (24 * zoom)));
   return (
     <div
-      className="relative overflow-hidden bg-slate-100 [--board-dot:#bac8d8] dark:bg-slate-950 dark:[--board-dot:#35465c]"
+      className={`relative overflow-hidden bg-slate-50 [--board-dot:#cad5e2] dark:bg-slate-950 dark:[--board-dot:#35465c] ${tool === 'sticky-note' ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'}`}
       style={{
         backgroundImage: 'radial-gradient(circle, var(--board-dot) 1px, transparent 1px)',
         backgroundSize: `${grid}px ${grid}px`,
@@ -531,41 +546,14 @@ export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
         scaleY={zoom}
         x={stagePos.x}
         y={stagePos.y}
-        draggable={tool === 'pan' || isPanning}
-        onMouseDown={(e) => {
-          // Only start panning if clicking on the stage (not on a shape)
-          if (tool === 'select' && e.target === stageRef.current) {
-            const stage = stageRef.current;
-            if (stage) {
-              stage.draggable(true);
-              setIsPanning(true);
-            }
-          }
-        }}
-        onMouseUp={() => {
-          const stage = stageRef.current;
-          if (stage && tool === 'select') {
-            stage.draggable(false);
-            setIsPanning(false);
-          }
-          handleMouseUp(null);
-        }}
+        draggable={tool === 'select'}
+        onMouseUp={() => handleMouseUp(null)}
         onDragEnd={(e) => {
           if (e.target !== stageRef.current) return;
           setStagePos({
             x: e.target.x(),
             y: e.target.y(),
           });
-        }}
-        onMouseEnter={(e) => {
-          if (!isPanning) {
-            const container = e.target.getStage()?.container();
-            if (container) container.style.cursor = tool === 'sticky-note' ? 'crosshair' : 'grab';
-          }
-        }}
-        onMouseLeave={(e) => {
-          const container = e.target.getStage()?.container();
-          if (container) container.style.cursor = 'default';
         }}
         onClick={activateCanvas}
         onTap={(event) => {
@@ -628,17 +616,15 @@ export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
           top={Math.max(6, Math.min(height - editorHeight - 6, stagePos.y + (editingElement.y + (editingElement.type === 'sticky-note' ? 30 : 0)) * zoom))}
           width={editorWidth}
           maxHeight={editorHeight}
-          onFinish={(value) => {
+          onFinish={(changes) => {
             if (useCanvasStore.getState().editingTextId !== editingElement.id) return;
-            if (value !== undefined && value !== editingElement.text) updateElement(editingElement.id, { text: value });
+            if (changes && (changes.text !== (editingElement.text ?? '') ||
+                (changes.category !== undefined && changes.category !== (editingElement.category ?? 'general')))) {
+              updateElement(editingElement.id, changes);
+            }
             editText(null);
           }}
         />
-      )}
-      {elements.length === 0 && (
-        <p className="pointer-events-none absolute inset-x-4 top-1/2 -translate-y-1/2 text-center text-sm font-medium text-slate-600 dark:text-slate-300">
-          Add a component or place a sticky note to start.
-        </p>
       )}
       <div role="group" aria-label="Canvas view" className="absolute bottom-3 right-3 flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-1 shadow-sm dark:border-slate-700 dark:bg-slate-800">
         <button className={viewButton} aria-label="Zoom out" title="Zoom out" disabled={zoom <= minimumZoom} onClick={() => zoomAt(zoom / 1.15, center)}>

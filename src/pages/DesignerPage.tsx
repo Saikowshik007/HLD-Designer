@@ -181,7 +181,7 @@ export function DesignerPage() {
             ))}
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto">
-            {panel === 'components' ? <ComponentPalette getInsertionPoint={() => getCanvasInsertionPoint(diagramLayer.current)} /> : <InterviewTopics
+            {panel === 'components' ? <ComponentPalette getInsertionPoint={(component) => getCanvasInsertionPoint(diagramLayer.current, component)} /> : <InterviewTopics
               onSelectTopic={(value) => { setTopic(value); setShowMobileTools(false); }}
               selectedTopic={topic}
             />}

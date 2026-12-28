@@ -75,7 +75,7 @@ export interface LLMInsightResponse {
 export interface CanvasState {
   elements: DesignElement[];
   selectedId: string | null;
-  tool: 'select' | 'pan' | 'rectangle' | 'circle' | 'text' | 'connector' | 'sticky-note';
+  tool: 'select' | 'sticky-note';
   zoom: number;
   connectingFrom: string | null;
 }

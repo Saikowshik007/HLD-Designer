@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { componentTemplates, type ComponentTemplate } from '@/data/componentTemplates';
 import { useCanvasStore } from '@/store/canvasStore';
+import type { DesignElement } from '@/types';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import clsx from 'clsx';
 
 export const ComponentPalette = ({ getInsertionPoint }: {
-  getInsertionPoint: () => { x: number; y: number } | undefined;
+  getInsertionPoint: (component: Omit<DesignElement, 'id'>) => { x: number; y: number } | undefined;
 }) => {
   const { addElement, selectElement, setTool } = useCanvasStore();
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(
@@ -13,11 +13,11 @@ export const ComponentPalette = ({ getInsertionPoint }: {
   );
 
   const categories = [
-    { id: 'client', label: 'Client & UI', icon: '👤' },
-    { id: 'network', label: 'Network', icon: '🌐' },
-    { id: 'compute', label: 'Compute', icon: '⚙️' },
-    { id: 'storage', label: 'Storage & Data', icon: '💾' },
-    { id: 'other', label: 'Other', icon: '📋' },
+    { id: 'client', label: 'Client & UI' },
+    { id: 'network', label: 'Network' },
+    { id: 'compute', label: 'Compute' },
+    { id: 'storage', label: 'Storage & Data' },
+    { id: 'other', label: 'Other' },
   ];
 
   const toggleCategory = (categoryId: string) => {
@@ -31,17 +31,17 @@ export const ComponentPalette = ({ getInsertionPoint }: {
   };
 
   const handleComponentClick = (template: ComponentTemplate) => {
-    const point = getInsertionPoint();
+    const component = template.createComponent(0, 0);
+    const point = getInsertionPoint(component);
     if (!point) return;
-    const component = template.createComponent(point.x, point.y);
     const id = crypto.randomUUID();
     setTool('select');
-    addElement({ ...component, id });
+    addElement({ ...component, ...point, id });
     selectElement(id);
   };
 
   return (
-    <div className="h-full overflow-y-auto bg-gray-50 dark:bg-gray-800 p-4">
+    <div className="h-full overflow-y-auto bg-white p-2.5 dark:bg-slate-900">
       {categories.map((category) => {
         const templates = componentTemplates.filter(t => t.category === category.id);
         if (templates.length === 0) return null;
@@ -49,37 +49,33 @@ export const ComponentPalette = ({ getInsertionPoint }: {
         const isExpanded = expandedCategories.has(category.id);
 
         return (
-          <div key={category.id} className="mb-3">
+          <div key={category.id} className="mb-2">
             <button
               onClick={() => toggleCategory(category.id)}
-              className="w-full flex items-center gap-2 px-3 py-2 text-left text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg transition-colors"
+              aria-expanded={isExpanded}
+              className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
             >
               {isExpanded ? (
                 <ChevronDown className="w-4 h-4" />
               ) : (
                 <ChevronRight className="w-4 h-4" />
               )}
-              <span className="text-lg">{category.icon}</span>
               <span>{category.label}</span>
             </button>
 
             {isExpanded && (
-              <div className="mt-2 space-y-1 pl-2">
+              <div className="mt-1 space-y-0.5 border-l border-slate-200 pl-2 dark:border-slate-700">
                 {templates.map((template) => (
                   <button
                     key={template.id}
                     onClick={() => handleComponentClick(template)}
-                    className={clsx(
-                      'w-full flex items-center gap-3 px-3 py-2.5 text-left text-sm',
-                      'bg-white dark:bg-gray-700 hover:bg-primary-50 dark:hover:bg-primary-900/30 border border-gray-200 dark:border-gray-600 hover:border-primary-300 dark:hover:border-primary-500',
-                      'rounded-lg transition-colors group'
-                    )}
+                    className="flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left text-sm transition-colors hover:bg-primary-50 dark:hover:bg-primary-900/30"
                     title={`Click to add ${template.name}`}
                   >
-                    <span className="text-xl group-hover:scale-110 transition-transform">
+                    <span aria-hidden="true" className="w-5 text-center text-base">
                       {template.icon}
                     </span>
-                    <span className="text-gray-700 dark:text-gray-200 group-hover:text-primary-700 dark:group-hover:text-primary-400 font-medium">
+                    <span className="font-medium text-slate-700 dark:text-slate-200">
                       {template.name}
                     </span>
                   </button>
@@ -90,11 +86,6 @@ export const ComponentPalette = ({ getInsertionPoint }: {
         );
       })}
 
-      <div className="mt-6 p-3 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg">
-        <p className="text-xs text-blue-800 dark:text-blue-300">
-          <strong>Tip:</strong> Click any component to add it to the canvas. Double-click shapes to edit labels.
-        </p>
-      </div>
     </div>
   );
 };

@@ -111,22 +111,27 @@ export const useCanvasStore = create<CanvasStore>((set, get) => ({
   }),
 
   loadElements: (elements) => set((state) => {
+    const restoredElements = elements.map((element) =>
+      element.type === 'sticky-note' && element.text === 'Add your requirements or notes here...'
+        ? { ...element, text: '' }
+        : element
+    );
     // Only reset history if elements are actually different (not just a save update)
-    const elementsChanged = JSON.stringify(state.elements) !== JSON.stringify(elements);
+    const elementsChanged = JSON.stringify(state.elements) !== JSON.stringify(restoredElements);
 
     if (elementsChanged) {
       return {
-        elements,
+        elements: restoredElements,
         selectedId: null,
         editingTextId: null,
         connectingFrom: null,
-        history: [elements],
+        history: [restoredElements],
         historyIndex: 0,
       };
     }
 
     // If elements are the same, don't reset history
-    return { elements };
+    return { elements: restoredElements };
   }),
 
   setConnectingFrom: (id) => set({ connectingFrom: id }),

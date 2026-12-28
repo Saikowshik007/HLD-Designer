@@ -6,13 +6,13 @@ interface StickyNoteProps {
   element: DesignElement;
   isSelected: boolean;
   isEditing: boolean;
-  panMode: boolean;
   onSelect: () => void;
+  onTouchSelect: () => void;
   onMove: (position: { x: number; y: number }) => void;
   onEdit: () => void;
 }
 
-export const StickyNote = ({ element, isSelected, isEditing, panMode, onSelect, onMove, onEdit }: StickyNoteProps) => {
+export const StickyNote = ({ element, isSelected, isEditing, onSelect, onTouchSelect, onMove, onEdit }: StickyNoteProps) => {
   const width = element.width || 200;
   const height = element.height || 150;
   const { label, fill, stroke, ink } = noteCategories[element.category ?? 'general'];
@@ -21,18 +21,21 @@ export const StickyNote = ({ element, isSelected, isEditing, panMode, onSelect, 
     <Group
       x={element.x}
       y={element.y}
-      draggable={!isEditing && !panMode}
+      draggable={!isEditing}
       onClick={(e) => {
         e.cancelBubble = true;
         onSelect();
       }}
       onMouseDown={(e) => {
-        e.cancelBubble = !panMode;
+        e.cancelBubble = true;
+      }}
+      onTouchStart={(e) => {
+        e.cancelBubble = true;
       }}
       onTap={(e) => {
         e.evt.preventDefault();
         e.cancelBubble = true;
-        onSelect();
+        onTouchSelect();
       }}
       onDragStart={onSelect}
       onDragEnd={(e) => {
@@ -40,10 +43,6 @@ export const StickyNote = ({ element, isSelected, isEditing, panMode, onSelect, 
         onMove(e.currentTarget.position());
       }}
       onDblClick={(e) => {
-        e.cancelBubble = true;
-        onEdit();
-      }}
-      onDblTap={(e) => {
         e.cancelBubble = true;
         onEdit();
       }}
@@ -74,20 +73,22 @@ export const StickyNote = ({ element, isSelected, isEditing, panMode, onSelect, 
       />
 
       {/* Content text */}
-      <Text
-        x={12}
-        y={32}
-        width={width - 24}
-        height={height - 40}
-        text={isEditing ? '' : element.text || 'Double-click or tap twice to write'}
-        fontSize={element.fontSize || 14}
-        fill={element.text ? '#1e293b' : '#475569'}
-        lineHeight={1.25}
-        wrap="word"
-        align="left"
-        verticalAlign="top"
-        listening={false}
-      />
+      {!isEditing && element.text && (
+        <Text
+          x={12}
+          y={32}
+          width={width - 24}
+          height={height - 40}
+          text={element.text}
+          fontSize={element.fontSize || 14}
+          fill="#1e293b"
+          lineHeight={1.25}
+          wrap="word"
+          align="left"
+          verticalAlign="top"
+          listening={false}
+        />
+      )}
     </Group>
   );
 };
