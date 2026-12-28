@@ -4,6 +4,7 @@ import { Maximize, Minus, Plus } from 'lucide-react';
 import { useCanvasStore } from '@/store/canvasStore';
 import type { DesignElement } from '@/types';
 import Konva from 'konva';
+import { CanvasTextEditor } from './CanvasTextEditor';
 import { StickyNote } from './StickyNote';
 import { DatabaseShape } from './shapes/DatabaseShape';
 import { ServerStackShape } from './shapes/ServerStackShape';
@@ -26,6 +27,8 @@ export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
   const {
     elements,
     selectedId,
+    editingTextId,
+    editText,
     tool,
     zoom,
     addElement,
@@ -36,7 +39,6 @@ export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
   } = useCanvasStore();
 
   const stageRef = useRef<Konva.Stage>(null);
-  const [editingTextId, setEditingTextId] = useState<string | null>(null);
   const [draggingConnector, setDraggingConnector] = useState<{
     startElementId: string;
     startAnchor: 'left' | 'right' | 'top' | 'bottom';
@@ -100,7 +102,7 @@ export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
   function activateCanvas() {
     if (tool === 'select') {
       selectElement(null);
-      setEditingTextId(null);
+      editText(null);
       return;
     }
     if (tool !== 'sticky-note') return;
@@ -114,11 +116,16 @@ export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
       y: pos.y,
       width: 200,
       height: 150,
-      text: 'Add your requirements or notes here...',
+      text: '',
       fontSize: 14,
       category: 'general',
     });
     setTool('select');
+    editText(id);
+  }
+
+  function selectObject(id: string) {
+    if (tool === 'pan') setTool('select');
     selectElement(id);
   }
 
@@ -279,140 +286,6 @@ export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
     }
   };
 
-  const handleTextEdit = (elementId: string, element: DesignElement) => {
-    const stage = stageRef.current;
-    if (!stage) {
-      console.log('No stage found');
-      return;
-    }
-
-    const textNode = stage.findOne(`#text-${elementId}`);
-    if (!textNode) {
-      console.log('No text node found for', elementId);
-      // If no text node, calculate position from element directly
-      const stageBox = stage.container().getBoundingClientRect();
-
-      let textX = element.x * zoom;
-      let textY = element.y * zoom;
-
-      if (element.type === 'rectangle') {
-        textX = (element.x + (element.width || 120) / 2) * zoom;
-        textY = (element.y + (element.height || 80) / 2) * zoom;
-      } else if (element.type === 'circle') {
-        textX = (element.x + (element.radius || 50)) * zoom;
-        textY = (element.y + (element.radius || 50)) * zoom;
-      } else if (element.type === 'sticky-note') {
-        textX = (element.x + 8) * zoom;
-        textY = (element.y + 30) * zoom;
-      }
-
-      const textarea = document.createElement('textarea');
-      document.body.appendChild(textarea);
-
-      textarea.value = element.text || '';
-      textarea.style.position = 'fixed';
-      textarea.style.top = stageBox.top + stage.y() + textY + 'px';
-      textarea.style.left = stageBox.left + stage.x() + textX + 'px';
-      textarea.style.transform = 'translate(-50%, -50%)';
-      textarea.style.fontSize = (element.fontSize || 14) * zoom + 'px';
-      textarea.style.border = '2px solid #0284c7';
-      textarea.style.padding = '4px';
-      textarea.style.background = 'white';
-      textarea.style.outline = 'none';
-      textarea.style.resize = 'none';
-      textarea.style.borderRadius = '4px';
-      textarea.style.zIndex = '10000';
-      textarea.style.width = element.type === 'sticky-note' ? ((element.width || 200) - 16) * zoom + 'px' : 150 * zoom + 'px';
-      textarea.style.height = element.type === 'sticky-note' ? ((element.height || 150) - 40) * zoom + 'px' : 'auto';
-      textarea.style.textAlign = element.type === 'sticky-note' ? 'left' : 'center';
-      textarea.style.fontFamily = 'Arial, sans-serif';
-      textarea.style.transform = element.type === 'sticky-note' ? 'none' : 'translate(-50%, -50%)';
-
-      setTimeout(() => {
-        textarea.focus();
-        textarea.select();
-      }, 0);
-
-      const removeTextarea = () => {
-        if (document.body.contains(textarea)) {
-          updateElement(elementId, { text: textarea.value || 'Label' });
-          setEditingTextId(null);
-          document.body.removeChild(textarea);
-        }
-      };
-
-      textarea.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' && !e.shiftKey) {
-          e.preventDefault();
-          removeTextarea();
-        }
-        if (e.key === 'Escape') {
-          removeTextarea();
-        }
-      });
-
-      textarea.addEventListener('blur', removeTextarea);
-      return;
-    }
-
-    const textPosition = textNode.absolutePosition();
-    const stageBox = stage.container().getBoundingClientRect();
-
-    const textarea = document.createElement('textarea');
-    document.body.appendChild(textarea);
-
-    textarea.value = element.text || '';
-    textarea.style.position = 'fixed';
-    textarea.style.top = stageBox.top + textPosition.y + 'px';
-    textarea.style.left = stageBox.left + textPosition.x + 'px';
-    textarea.style.fontSize = (element.fontSize || 14) * zoom + 'px';
-    textarea.style.border = '2px solid #0284c7';
-    textarea.style.padding = '4px';
-    textarea.style.background = 'white';
-    textarea.style.outline = 'none';
-    textarea.style.resize = 'none';
-    textarea.style.borderRadius = '4px';
-    textarea.style.zIndex = '10000';
-    textarea.style.width = 150 * zoom + 'px';
-    textarea.style.textAlign = 'center';
-    textarea.style.fontFamily = 'Arial, sans-serif';
-
-    setTimeout(() => {
-      textarea.focus();
-      textarea.select();
-    }, 0);
-
-    const removeTextarea = () => {
-      if (document.body.contains(textarea)) {
-        updateElement(elementId, { text: textarea.value || 'Label' });
-        setEditingTextId(null);
-        document.body.removeChild(textarea);
-      }
-    };
-
-    textarea.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !e.shiftKey) {
-        e.preventDefault();
-        removeTextarea();
-      }
-      if (e.key === 'Escape') {
-        removeTextarea();
-      }
-    });
-
-    textarea.addEventListener('blur', removeTextarea);
-  };
-
-  useEffect(() => {
-    if (editingTextId) {
-      const element = elements.find(el => el.id === editingTextId);
-      if (element) {
-        handleTextEdit(editingTextId, element);
-      }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editingTextId, elements]);
-
   // Update connector positions when shapes move
   useEffect(() => {
     const connectors = elements.filter(el => el.type === 'connector');
@@ -454,13 +327,11 @@ export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
           key={element.id}
           element={element}
           isSelected={isSelected}
-          onSelect={() => {
-            selectElement(element.id);
-          }}
+          isEditing={isEditing}
+          panMode={tool === 'pan'}
+          onSelect={() => selectObject(element.id)}
           onMove={(position) => updateElement(element.id, position, { bringToFront: true })}
-          onDblClick={() => {
-            setEditingTextId(element.id);
-          }}
+          onEdit={() => editText(element.id)}
         />
       );
     }
@@ -470,84 +341,32 @@ export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
         key={element.id}
         x={element.x}
         y={element.y}
-        draggable={!draggingConnector}
+        draggable={tool !== 'pan' && !draggingConnector && !isEditing}
         onClick={(e) => {
           e.cancelBubble = true;
-          selectElement(element.id);
+          selectObject(element.id);
         }}
         onMouseDown={(e) => {
+          if (tool === 'pan') return;
           e.cancelBubble = true;
           handleMouseDown(element, e);
         }}
         onTap={(e) => {
+          e.evt.preventDefault();
           e.cancelBubble = true;
-          selectElement(element.id);
+          selectObject(element.id);
         }}
-        onDblClick={() => setEditingTextId(element.id)}
-        onDblTap={() => setEditingTextId(element.id)}
-        onDragStart={(e) => {
-          e.target.to({
-            scaleX: 1.05,
-            scaleY: 1.05,
-            shadowOffsetX: 8,
-            shadowOffsetY: 8,
-            shadowBlur: 15,
-            shadowOpacity: 0.4,
-            duration: 0.1,
-          });
-        }}
+        onDblClick={() => editText(element.id)}
+        onDblTap={() => editText(element.id)}
+        onDragStart={() => selectElement(element.id)}
         onDragEnd={(e) => {
           e.cancelBubble = true;
-          e.target.to({
-            scaleX: 1,
-            scaleY: 1,
-            shadowOffsetX: 0,
-            shadowOffsetY: 0,
-            shadowBlur: 0,
-            shadowOpacity: 0,
-            duration: 0.2,
-          });
-          updateElement(element.id, {
-            x: e.target.x(),
-            y: e.target.y(),
-          });
+          updateElement(element.id, e.currentTarget.position());
         }}
         onMouseUp={(e) => {
+          if (tool === 'pan') return;
           e.cancelBubble = true;
           handleMouseUp(element);
-        }}
-        onMouseEnter={(e) => {
-          const stage = e.target.getStage();
-          if (!stage || draggingConnector) return;
-
-          const group = e.target.findAncestor('Group') as Konva.Group;
-          if (!group) return;
-
-          const container = stage.container();
-          container.style.cursor = 'move';
-
-          // Subtle hover effect
-          group.to({
-            scaleX: 1.02,
-            scaleY: 1.02,
-            duration: 0.15,
-          });
-        }}
-        onMouseLeave={(e) => {
-          const stage = e.target.getStage();
-          if (!stage || draggingConnector) return;
-          const container = stage.container();
-          container.style.cursor = 'default';
-
-          // Reset hover effect
-          const group = e.target.findAncestor('Group') as Konva.Group;
-          if (group) {
-            group.to({
-              scaleX: 1,
-              scaleY: 1,
-              duration: 0.15,
-            });
-          }
         }}
       >
         {element.type === 'rectangle' && (
@@ -659,11 +478,12 @@ export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
         tension={0.3}
         onClick={(e) => {
           e.cancelBubble = true;
-          selectElement(element.id);
+          selectObject(element.id);
         }}
         onTap={(e) => {
+          e.evt.preventDefault();
           e.cancelBubble = true;
-          selectElement(element.id);
+          selectObject(element.id);
         }}
         onMouseEnter={(e) => {
           const target = e.target;
@@ -687,6 +507,10 @@ export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
   const selectedNote = shapes.find((element) => element.id === selectedId && element.type === 'sticky-note');
   const renderedShapes = selectedNote ? [...shapes.filter((element) => element !== selectedNote), selectedNote] : shapes;
   const connectors = elements.filter(el => el.type === 'connector');
+
+  const editingElement = elements.find((element) => element.id === editingTextId);
+  const editorWidth = Math.min(280, Math.max(1, width - 12));
+  const editorHeight = Math.min(editingElement?.type === 'sticky-note' ? 168 : 112, Math.max(1, height - 12));
 
   const center = { x: width / 2, y: height / 2 };
   const grid = 24 * zoom * Math.max(1, Math.ceil(12 / (24 * zoom)));
@@ -744,10 +568,13 @@ export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
           if (container) container.style.cursor = 'default';
         }}
         onClick={activateCanvas}
-        onTap={activateCanvas}
+        onTap={(event) => {
+          event.evt.preventDefault();
+          activateCanvas();
+        }}
         onMouseMove={handleMouseMove}
       >
-        <Layer ref={diagramLayerRef} listening={tool !== 'pan'}>
+        <Layer ref={diagramLayerRef}>
           {connectors.map(renderConnector)}
           {renderedShapes.map(renderShape)}
 
@@ -793,6 +620,21 @@ export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
           )}
         </Layer>
       </Stage>
+      {editingElement && (
+        <CanvasTextEditor
+          key={editingElement.id}
+          element={editingElement}
+          left={Math.max(6, Math.min(width - editorWidth - 6, stagePos.x + editingElement.x * zoom))}
+          top={Math.max(6, Math.min(height - editorHeight - 6, stagePos.y + (editingElement.y + (editingElement.type === 'sticky-note' ? 30 : 0)) * zoom))}
+          width={editorWidth}
+          maxHeight={editorHeight}
+          onFinish={(value) => {
+            if (useCanvasStore.getState().editingTextId !== editingElement.id) return;
+            if (value !== undefined && value !== editingElement.text) updateElement(editingElement.id, { text: value });
+            editText(null);
+          }}
+        />
+      )}
       {elements.length === 0 && (
         <p className="pointer-events-none absolute inset-x-4 top-1/2 -translate-y-1/2 text-center text-sm font-medium text-slate-600 dark:text-slate-300">
           Add a component or place a sticky note to start.

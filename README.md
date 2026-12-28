@@ -2,11 +2,9 @@
 
 A collaborative High-Level Design (HLD) canvas application with AI-powered insights for system design interviews and architecture planning.
 
-## Interview practice journal
+## Interview practice
 
-Open **Practice journal** from the designer to browse questions and saved attempts. Practice uses the main canvas and requires no LLM key.
-
-Pick a question, draw on the 40-minute canvas, and record a debrief. **Finish and save** stores the diagram, elapsed time, notes, and self-assessment in this browser. Reopen a saved attempt to see its worked-design link, retry on a blank canvas, or compare it with another attempt for that question. Download the matching PNG and Markdown files together for review outside the app.
+Choose a topic in **Interview** and work on the main canvas. The assistant opens in **Practice** mode, and **Save** keeps the design with your other saved designs. An LLM key is only required for AI-assisted conversation.
 
 ## Features
 

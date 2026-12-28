@@ -1,48 +1,36 @@
 import { Group, Rect, Text } from 'react-konva';
 import type { DesignElement } from '@/types';
+import { noteCategories } from '@/data/noteCategories';
 
 interface StickyNoteProps {
   element: DesignElement;
   isSelected: boolean;
+  isEditing: boolean;
+  panMode: boolean;
   onSelect: () => void;
   onMove: (position: { x: number; y: number }) => void;
-  onDblClick: () => void;
+  onEdit: () => void;
 }
 
-const CATEGORY_COLORS = {
-  'functional': '#fef3c7', // yellow
-  'non-functional': '#fecaca', // red
-  'notes': '#d1fae5', // green
-  'general': '#e0e7ff', // indigo
-};
-
-const CATEGORY_STROKE = {
-  'functional': '#fbbf24',
-  'non-functional': '#f87171',
-  'notes': '#34d399',
-  'general': '#818cf8',
-};
-
-export const StickyNote = ({ element, isSelected, onSelect, onMove, onDblClick }: StickyNoteProps) => {
+export const StickyNote = ({ element, isSelected, isEditing, panMode, onSelect, onMove, onEdit }: StickyNoteProps) => {
   const width = element.width || 200;
   const height = element.height || 150;
-  const category = element.category || 'general';
-  const fill = CATEGORY_COLORS[category];
-  const stroke = CATEGORY_STROKE[category];
+  const { label, fill, stroke, ink } = noteCategories[element.category ?? 'general'];
 
   return (
     <Group
       x={element.x}
       y={element.y}
-      draggable={true}
+      draggable={!isEditing && !panMode}
       onClick={(e) => {
         e.cancelBubble = true;
         onSelect();
       }}
       onMouseDown={(e) => {
-        e.cancelBubble = true;
+        e.cancelBubble = !panMode;
       }}
       onTap={(e) => {
+        e.evt.preventDefault();
         e.cancelBubble = true;
         onSelect();
       }}
@@ -53,71 +41,48 @@ export const StickyNote = ({ element, isSelected, onSelect, onMove, onDblClick }
       }}
       onDblClick={(e) => {
         e.cancelBubble = true;
-        onDblClick();
+        onEdit();
       }}
       onDblTap={(e) => {
         e.cancelBubble = true;
-        onDblClick();
+        onEdit();
       }}
     >
-      {/* Shadow effect */}
-      <Rect
-        x={3}
-        y={3}
-        width={width}
-        height={height}
-        fill="rgba(0,0,0,0.1)"
-        cornerRadius={2}
-        listening={false}
-      />
-
-      {/* Main sticky note */}
       <Rect
         width={width}
         height={height}
         fill={fill}
         stroke={isSelected ? '#2563eb' : stroke}
         strokeWidth={isSelected ? 3 : 2}
-        cornerRadius={2}
-        shadowColor="rgba(0,0,0,0.2)"
+        cornerRadius={7}
+        shadowColor="#0f172a"
         shadowBlur={5}
         shadowOffset={{ x: 2, y: 2 }}
-        shadowOpacity={0.3}
-      />
-
-      {/* Top fold effect */}
-      <Rect
-        x={width - 25}
-        y={0}
-        width={25}
-        height={25}
-        fill={stroke}
-        opacity={0.3}
-        cornerRadius={[0, 2, 0, 0]}
-        listening={false}
+        shadowOpacity={0.12}
       />
 
       {/* Category label */}
       <Text
-        x={8}
-        y={8}
-        text={category.toUpperCase()}
-        fontSize={10}
+        x={12}
+        y={10}
+        width={width - 24}
+        text={label}
+        fontSize={11}
         fontStyle="bold"
-        fill={stroke}
-        opacity={0.7}
+        fill={ink}
         listening={false}
       />
 
       {/* Content text */}
       <Text
-        x={8}
-        y={30}
-        width={width - 16}
+        x={12}
+        y={32}
+        width={width - 24}
         height={height - 40}
-        text={element.text || 'Double-click to edit'}
+        text={isEditing ? '' : element.text || 'Double-click or tap twice to write'}
         fontSize={element.fontSize || 14}
-        fill="#374151"
+        fill={element.text ? '#1e293b' : '#475569'}
+        lineHeight={1.25}
         wrap="word"
         align="left"
         verticalAlign="top"

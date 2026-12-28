@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { interviewTopics, getTopicsByDifficulty, type InterviewTopic } from '@/data/interviewTopics';
+import { getTopicsByDifficulty, type InterviewTopic } from '@/data/interviewTopics';
 import { Play, ChevronDown, ChevronRight } from 'lucide-react';
 
 interface InterviewTopicsProps {
@@ -58,6 +58,7 @@ export const InterviewTopics = ({ onSelectTopic, selectedTopic }: InterviewTopic
               <button
                 key={topic.id}
                 onClick={() => onSelectTopic(topic)}
+                aria-pressed={selectedTopic?.id === topic.id}
                 className={`w-full text-left px-3 py-2 text-sm rounded-md transition-colors ${
                   selectedTopic?.id === topic.id
                     ? 'bg-primary-50 dark:bg-primary-900/30 text-primary-700 dark:text-primary-400 border border-primary-200 dark:border-primary-700'

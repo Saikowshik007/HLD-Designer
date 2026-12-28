@@ -361,6 +361,7 @@ export const ChatPanel = ({ selectedTopic }: ChatPanelProps) => {
           <div className="flex items-center gap-0.5 bg-gray-100 dark:bg-gray-700 rounded p-0.5 mr-1">
             <button
               onClick={() => setConversationMode('practice')}
+              aria-pressed={conversationMode === 'practice'}
               className={`px-2 py-1 text-xs font-medium rounded transition-colors ${
                 conversationMode === 'practice'
                   ? 'bg-white dark:bg-gray-600 text-primary-600 dark:text-primary-400 shadow-sm'
@@ -372,6 +373,7 @@ export const ChatPanel = ({ selectedTopic }: ChatPanelProps) => {
             </button>
             <button
               onClick={() => setConversationMode('interview')}
+              aria-pressed={conversationMode === 'interview'}
               className={`px-2 py-1 text-xs font-medium rounded transition-colors ${
                 conversationMode === 'interview'
                   ? 'bg-white dark:bg-gray-600 text-primary-600 dark:text-primary-400 shadow-sm'

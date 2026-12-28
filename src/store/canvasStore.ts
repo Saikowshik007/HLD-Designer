@@ -2,12 +2,14 @@ import { create } from 'zustand';
 import type { CanvasState, DesignElement } from '@/types';
 
 interface CanvasStore extends CanvasState {
+  editingTextId: string | null;
   history: DesignElement[][];
   historyIndex: number;
   addElement: (element: DesignElement) => void;
   updateElement: (id: string, updates: Partial<DesignElement>, options?: { bringToFront: boolean }) => void;
   deleteElement: (id: string) => void;
   selectElement: (id: string | null) => void;
+  editText: (id: string | null) => void;
   setTool: (tool: CanvasState['tool']) => void;
   setZoom: (zoom: number) => void;
   clearCanvas: () => void;
@@ -24,6 +26,7 @@ const MAX_HISTORY = 50;
 export const useCanvasStore = create<CanvasStore>((set, get) => ({
   elements: [],
   selectedId: null,
+  editingTextId: null,
   tool: 'select',
   zoom: 1,
   connectingFrom: null,
@@ -84,6 +87,7 @@ export const useCanvasStore = create<CanvasStore>((set, get) => ({
       return {
         elements: newElements,
         selectedId: state.selectedId === id ? null : state.selectedId,
+        editingTextId: state.editingTextId === id ? null : state.editingTextId,
         history: newHistory.slice(-MAX_HISTORY),
         historyIndex: Math.min(newHistory.length - 1, MAX_HISTORY - 1),
       };
@@ -91,13 +95,16 @@ export const useCanvasStore = create<CanvasStore>((set, get) => ({
 
   selectElement: (id) => set({ selectedId: id }),
 
-  setTool: (tool) => set({ tool, selectedId: null, connectingFrom: null }),
+  editText: (id) => set((state) => ({ editingTextId: id, selectedId: id ?? state.selectedId })),
+
+  setTool: (tool) => set({ tool, selectedId: null, editingTextId: null, connectingFrom: null }),
 
   setZoom: (zoom) => set({ zoom }),
 
   clearCanvas: () => set({
     elements: [],
     selectedId: null,
+    editingTextId: null,
     connectingFrom: null,
     history: [[]],
     historyIndex: 0,
@@ -111,6 +118,7 @@ export const useCanvasStore = create<CanvasStore>((set, get) => ({
       return {
         elements,
         selectedId: null,
+        editingTextId: null,
         connectingFrom: null,
         history: [elements],
         historyIndex: 0,
@@ -131,6 +139,7 @@ export const useCanvasStore = create<CanvasStore>((set, get) => ({
           elements: state.history[newIndex],
           historyIndex: newIndex,
           selectedId: null,
+          editingTextId: null,
         };
       }
       return state;
@@ -144,6 +153,7 @@ export const useCanvasStore = create<CanvasStore>((set, get) => ({
           elements: state.history[newIndex],
           historyIndex: newIndex,
           selectedId: null,
+          editingTextId: null,
         };
       }
       return state;
