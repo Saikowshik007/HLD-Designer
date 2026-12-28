@@ -1,91 +1,38 @@
-import { useState } from 'react';
-import { componentTemplates, type ComponentTemplate } from '@/data/componentTemplates';
-import { useCanvasStore } from '@/store/canvasStore';
+import { AppWindow, Box, Database, Globe, HardDrive, Layers, ListOrdered, Network, Server, Zap } from 'lucide-react';
 import type { DesignElement } from '@/types';
-import { ChevronDown, ChevronRight } from 'lucide-react';
 
-export const ComponentPalette = ({ getInsertionPoint }: {
-  getInsertionPoint: (component: Omit<DesignElement, 'id'>) => { x: number; y: number } | undefined;
-}) => {
-  const { addElement, selectElement, setTool } = useCanvasStore();
-  const [expandedCategories, setExpandedCategories] = useState<Set<string>>(
-    new Set(['storage', 'compute', 'network'])
-  );
+const components = [
+  { label: 'Client', icon: AppWindow, type: 'rectangle', accent: '#5b55a5' },
+  { label: 'API Gateway', icon: Network, type: 'rectangle', accent: '#295da2' },
+  { label: 'Load Balancer', icon: Layers, type: 'rectangle', accent: '#295da2' },
+  { label: 'Service', icon: Server, type: 'server-stack', accent: '#295da2' },
+  { label: 'Worker', icon: Box, type: 'server-stack', accent: '#985823' },
+  { label: 'Database', icon: Database, type: 'database', accent: '#08766a' },
+  { label: 'Cache', icon: Zap, type: 'database', accent: '#08766a' },
+  { label: 'Queue', icon: ListOrdered, type: 'rectangle', accent: '#985823' },
+  { label: 'Object Storage', icon: HardDrive, type: 'cylinder', accent: '#08766a' },
+  { label: 'External Service', icon: Globe, type: 'cloud', accent: '#5b55a5' },
+] as const;
 
-  const categories = [
-    { id: 'client', label: 'Client & UI' },
-    { id: 'network', label: 'Network' },
-    { id: 'compute', label: 'Compute' },
-    { id: 'storage', label: 'Storage & Data' },
-    { id: 'other', label: 'Other' },
-  ];
-
-  const toggleCategory = (categoryId: string) => {
-    const newExpanded = new Set(expandedCategories);
-    if (newExpanded.has(categoryId)) {
-      newExpanded.delete(categoryId);
-    } else {
-      newExpanded.add(categoryId);
-    }
-    setExpandedCategories(newExpanded);
-  };
-
-  const handleComponentClick = (template: ComponentTemplate) => {
-    const component = template.createComponent(0, 0);
-    const point = getInsertionPoint(component);
-    if (!point) return;
-    const id = crypto.randomUUID();
-    setTool('select');
-    addElement({ ...component, ...point, id });
-    selectElement(id);
-  };
-
+export function ComponentPalette({ onAdd, disabled }: {
+  onAdd: (item: Omit<DesignElement, 'id'>) => void;
+  disabled: boolean;
+}) {
   return (
-    <div className="h-full overflow-y-auto bg-white p-2.5 dark:bg-slate-900">
-      {categories.map((category) => {
-        const templates = componentTemplates.filter(t => t.category === category.id);
-        if (templates.length === 0) return null;
-
-        const isExpanded = expandedCategories.has(category.id);
-
-        return (
-          <div key={category.id} className="mb-2">
-            <button
-              onClick={() => toggleCategory(category.id)}
-              aria-expanded={isExpanded}
-              className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
-            >
-              {isExpanded ? (
-                <ChevronDown className="w-4 h-4" />
-              ) : (
-                <ChevronRight className="w-4 h-4" />
-              )}
-              <span>{category.label}</span>
-            </button>
-
-            {isExpanded && (
-              <div className="mt-1 space-y-0.5 border-l border-slate-200 pl-2 dark:border-slate-700">
-                {templates.map((template) => (
-                  <button
-                    key={template.id}
-                    onClick={() => handleComponentClick(template)}
-                    className="flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left text-sm transition-colors hover:bg-primary-50 dark:hover:bg-primary-900/30"
-                    title={`Click to add ${template.name}`}
-                  >
-                    <span aria-hidden="true" className="w-5 text-center text-base">
-                      {template.icon}
-                    </span>
-                    <span className="font-medium text-slate-700 dark:text-slate-200">
-                      {template.name}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        );
-      })}
-
+    <div className="grid grid-cols-2 gap-2 p-3">
+      {components.map(({ label, icon: Icon, type, accent }) => (
+        <button
+          key={label}
+          type="button"
+          disabled={disabled}
+          title={`Click to add ${label}`}
+          className="flex min-h-16 flex-col items-start justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-left text-xs font-medium leading-tight text-slate-700 hover:border-primary-400 hover:bg-primary-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+          onClick={() => onAdd({ type, x: 0, y: 0, width: 148, height: 70, text: label, stroke: accent })}
+        >
+          <Icon className="h-4 w-4" style={{ color: accent }} aria-hidden="true" />
+          {label}
+        </button>
+      ))}
     </div>
   );
-};
+}

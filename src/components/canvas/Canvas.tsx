@@ -1,17 +1,12 @@
-import { useCallback, useRef, useEffect, useState, type Ref } from 'react';
-import { Stage, Layer, Rect, Circle, Text, Arrow, Group, Line } from 'react-konva';
+import { useEffect, useRef, useState, type PointerEvent, type Ref } from 'react';
+import { Arrow, Layer, Stage } from 'react-konva';
 import { Maximize, Minus, Plus } from 'lucide-react';
-import { useCanvasStore } from '@/store/canvasStore';
+import type Konva from 'konva';
 import type { DesignElement } from '@/types';
-import Konva from 'konva';
+import { useCanvasStore } from '@/store/canvasStore';
+import { BoardItem } from './BoardItem';
 import { CanvasTextEditor } from './CanvasTextEditor';
-import { StickyNote } from './StickyNote';
-import { DatabaseShape } from './shapes/DatabaseShape';
-import { ServerStackShape } from './shapes/ServerStackShape';
-import { CloudShape } from './shapes/CloudShape';
-import { HexagonShape } from './shapes/HexagonShape';
-import { DiamondShape } from './shapes/DiamondShape';
-import { CubeShape } from './shapes/CubeShape';
+import { connectorPoints, draftConnector, nearestAnchor, type Point } from './boardGeometry';
 
 interface CanvasProps {
   diagramLayerRef: Ref<Konva.Layer>;
@@ -19,619 +14,240 @@ interface CanvasProps {
   height: number;
 }
 
+type Gesture = { pointerId: number; start: Point; moved: boolean } & (
+  | { kind: 'pan'; origin: Point }
+  | { kind: 'move'; item: DesignElement }
+  | { kind: 'connect'; item: DesignElement; anchor: ReturnType<typeof nearestAnchor> }
+  | { kind: 'select' }
+);
+
 const viewButton = 'rounded-md p-1.5 text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:text-slate-200 dark:hover:bg-slate-700';
 const minimumZoom = 0.1;
 const maximumZoom = 2;
 
-export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
-  const {
-    elements,
-    selectedId,
-    editingTextId,
-    editText,
-    tool,
-    zoom,
-    addElement,
-    updateElement,
-    selectElement,
-    setTool,
-    setZoom,
-  } = useCanvasStore();
-
-  const stageRef = useRef<Konva.Stage>(null);
+export function Canvas({ width, height, diagramLayerRef }: CanvasProps) {
+  const { elements, selectedId, editingTextId, selectElement, editText, addElement, updateElement } = useCanvasStore();
+  const stage = useRef<Konva.Stage>(null);
+  const surface = useRef<HTMLDivElement>(null);
+  const activeGesture = useRef<Gesture>();
   const lastTap = useRef<{ id: string; time: number }>();
-  const [draggingConnector, setDraggingConnector] = useState<{
-    startElementId: string;
-    startAnchor: 'left' | 'right' | 'top' | 'bottom';
-    startX: number;
-    startY: number;
-    currentX: number;
-    currentY: number;
-  } | null>(null);
-  const [stagePos, setStagePos] = useState({ x: 0, y: 0 });
+  const [view, setView] = useState({ x: 0, y: 0, zoom: 1 });
+  const [moving, setMoving] = useState<{ id: string; position: Point }>();
+  const [connection, setConnection] = useState<number[]>();
+  const center = { x: width / 2, y: height / 2 };
 
-  const zoomAt = useCallback((value: number, point: { x: number; y: number }) => {
-    const next = Math.max(minimumZoom, Math.min(maximumZoom, value));
-    const ratio = next / zoom;
-    if (ratio === 1) return;
-    setStagePos((current) => ({
-      x: point.x - (point.x - current.x) * ratio,
-      y: point.y - (point.y - current.y) * ratio,
-    }));
-    setZoom(next);
-  }, [zoom, setZoom]);
+  function scaleAt(factor: number, anchor: Point) {
+    setView((current) => {
+      const zoom = Math.max(minimumZoom, Math.min(maximumZoom, current.zoom * factor));
+      const ratio = zoom / current.zoom;
+      return {
+        zoom,
+        x: anchor.x - (anchor.x - current.x) * ratio,
+        y: anchor.y - (anchor.y - current.y) * ratio,
+      };
+    });
+  }
 
   useEffect(() => {
-    const stage = stageRef.current;
-    if (!stage) return;
-
-    const handleWheel = (e: WheelEvent) => {
-      if (e.ctrlKey || e.metaKey) {
-        e.preventDefault();
-        const origin = stage.container().getBoundingClientRect();
-        zoomAt(e.deltaY < 0 ? zoom * 1.1 : zoom / 1.1, {
-          x: e.clientX - origin.left,
-          y: e.clientY - origin.top,
-        });
+    const board = surface.current;
+    if (!board) return;
+    function onWheel(event: WheelEvent) {
+      if (!board || activeGesture.current) return;
+      event.preventDefault();
+      if (event.ctrlKey || event.metaKey) {
+        const bounds = board.getBoundingClientRect();
+        scaleAt(event.deltaY < 0 ? 1.12 : 1 / 1.12, { x: event.clientX - bounds.left, y: event.clientY - bounds.top });
+      } else {
+        setView((current) => ({ ...current, x: current.x - event.deltaX, y: current.y - event.deltaY }));
       }
-    };
-
-    const container = stage.container();
-    container.addEventListener('wheel', handleWheel, { passive: false });
-
-    return () => {
-      container.removeEventListener('wheel', handleWheel);
-    };
-  }, [zoom, zoomAt]);
+    }
+    board.addEventListener('wheel', onWheel, { passive: false });
+    return () => board.removeEventListener('wheel', onWheel);
+  }, []);
 
   function fitBoard() {
-    const stage = stageRef.current;
-    if (!stage || elements.length === 0) return;
-    const layer = stage.getLayers()[0];
-    const bounds = layer.getClientRect({ relativeTo: stage });
-    const availableWidth = Math.max(1, width - 64);
-    const availableHeight = Math.max(1, height - 96);
-    const next = Math.min(1, availableWidth / Math.max(1, bounds.width), availableHeight / Math.max(1, bounds.height));
-    setStagePos({
-      x: width / 2 - (bounds.x + bounds.width / 2) * next,
-      y: (height - 32) / 2 - (bounds.y + bounds.height / 2) * next,
+    const canvas = stage.current;
+    const layer = canvas?.getLayers()[0];
+    if (!canvas || !layer || elements.length === 0) return;
+    const bounds = layer.getClientRect({ relativeTo: canvas });
+    const zoom = Math.min(1, Math.max(1, width - 48) / Math.max(1, bounds.width), Math.max(1, height - 72) / Math.max(1, bounds.height));
+    setView({
+      zoom,
+      x: center.x - (bounds.x + bounds.width / 2) * zoom,
+      y: center.y - 12 - (bounds.y + bounds.height / 2) * zoom,
     });
-    setZoom(next);
   }
 
-  function activateCanvas() {
+  function pointOnSurface(event: PointerEvent<HTMLDivElement>): Point {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    return { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
+  }
+
+  function pointOnBoard(point: Point): Point {
+    return { x: (point.x - view.x) / view.zoom, y: (point.y - view.y) / view.zoom };
+  }
+
+  function hitItem(point: Point) {
+    let node: Konva.Node | null | undefined = stage.current?.getIntersection(point);
+    while (node && !node.id()) node = node.getParent();
+    const id = node?.id();
+    return id ? elements.find((item) => item.id === id) : undefined;
+  }
+
+  function begin(event: PointerEvent<HTMLDivElement>) {
+    if (event.button !== 0 || activeGesture.current) return;
+    const start = pointOnSurface(event);
+    const item = hitItem(start);
+    const base = { pointerId: event.pointerId, start, moved: false };
+    if (!item) {
+      activeGesture.current = { ...base, kind: 'pan', origin: { x: view.x, y: view.y } };
+    } else if (item.type === 'connector') {
+      activeGesture.current = { ...base, kind: 'select' };
+    } else if ((event.ctrlKey || event.metaKey) && item.type !== 'sticky-note') {
+      activeGesture.current = { ...base, kind: 'connect', item, anchor: nearestAnchor(item, pointOnBoard(start)) };
+    } else {
+      activeGesture.current = { ...base, kind: 'move', item };
+    }
+    event.currentTarget.focus({ preventScroll: true });
+    event.currentTarget.setPointerCapture(event.pointerId);
+    selectElement(item?.id ?? null);
+  }
+
+  function move(event: PointerEvent<HTMLDivElement>) {
+    const gesture = activeGesture.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    const point = pointOnSurface(event);
+    const dx = point.x - gesture.start.x;
+    const dy = point.y - gesture.start.y;
+    if (!gesture.moved && Math.hypot(dx, dy) < 4) return;
+    gesture.moved = true;
+    if (gesture.kind === 'pan') {
+      setView((current) => ({ ...current, x: gesture.origin.x + dx, y: gesture.origin.y + dy }));
+    } else if (gesture.kind === 'move') {
+      setMoving({ id: gesture.item.id, position: { x: gesture.item.x + dx / view.zoom, y: gesture.item.y + dy / view.zoom } });
+    } else if (gesture.kind === 'connect') {
+      setConnection(draftConnector(gesture.item, gesture.anchor, pointOnBoard(point)));
+    }
+  }
+
+  function cancel(event: PointerEvent<HTMLDivElement>) {
+    if (activeGesture.current?.pointerId !== event.pointerId) return;
+    activeGesture.current = undefined;
     lastTap.current = undefined;
-    if (tool === 'select') {
-      selectElement(null);
-      editText(null);
-      return;
-    }
-    if (tool !== 'sticky-note') return;
-    const pos = stageRef.current?.getRelativePointerPosition();
-    if (!pos) return;
-    const id = crypto.randomUUID();
-    addElement({
-      id,
-      type: 'sticky-note',
-      x: pos.x,
-      y: pos.y,
-      width: 200,
-      height: 150,
-      text: '',
-      fontSize: 14,
-      category: 'general',
-    });
-    setTool('select');
-    editText(id);
+    setMoving(undefined);
+    setConnection(undefined);
   }
 
-  function selectObject(id: string) {
-    lastTap.current = undefined;
-    if (tool === 'sticky-note') setTool('select');
-    selectElement(id);
+  function finish(event: PointerEvent<HTMLDivElement>) {
+    const gesture = activeGesture.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    const point = pointOnSurface(event);
+    const dx = point.x - gesture.start.x;
+    const dy = point.y - gesture.start.y;
+    const moved = gesture.moved || Math.hypot(dx, dy) >= 4;
+    const previousTap = lastTap.current;
+    cancel(event);
+
+    if (gesture.kind === 'pan' && moved) {
+      setView((current) => ({ ...current, x: gesture.origin.x + dx, y: gesture.origin.y + dy }));
+    } else if (gesture.kind === 'move') {
+      const { item } = gesture;
+      if (moved) {
+        updateElement(item.id, { x: item.x + dx / view.zoom, y: item.y + dy / view.zoom }, { bringToFront: true });
+      } else if (previousTap?.id === item.id && event.timeStamp - previousTap.time < 420) {
+        editText(item.id);
+      } else {
+        lastTap.current = { id: item.id, time: event.timeStamp };
+      }
+    } else if (gesture.kind === 'connect' && moved) {
+      const target = hitItem(point);
+      if (!target || target.id === gesture.item.id || target.type === 'connector' || target.type === 'sticky-note') return;
+      const connector: DesignElement = {
+        id: crypto.randomUUID(),
+        type: 'connector',
+        x: 0,
+        y: 0,
+        startElementId: gesture.item.id,
+        endElementId: target.id,
+        startAnchor: gesture.anchor,
+        endAnchor: nearestAnchor(target, pointOnBoard(point)),
+        stroke: '#526982',
+        strokeWidth: 2,
+      };
+      addElement({ ...connector, points: connectorPoints(connector, new Map([
+        [gesture.item.id, gesture.item],
+        [target.id, target],
+      ])) });
+      selectElement(connector.id);
+    }
   }
 
-  function tapObject(id: string) {
-    const time = performance.now();
-    const previous = lastTap.current;
-    selectObject(id);
-    if (previous?.id === id && time - previous.time < 400) {
-      editText(id);
-    } else {
-      lastTap.current = { id, time };
-    }
-  }
-
-  const findNearestSideFromCenter = (element: DesignElement): 'left' | 'right' | 'top' | 'bottom' => {
-    // Find the side closest to the center of the element
-    const isRectangular = element.type === 'rectangle' || element.type === 'database' ||
-                          element.type === 'server-stack' || element.type === 'cloud' ||
-                          element.type === 'hexagon' || element.type === 'diamond' || element.type === 'cube';
-
-    if (isRectangular) {
-      // For rectangular shapes, default to right side
-      return 'right';
-    } else if (element.type === 'circle') {
-      // For circles, default to right side
-      return 'right';
-    }
-    return 'right';
-  };
-
-  const getConnectionPoint = (element: DesignElement, side: 'left' | 'right' | 'top' | 'bottom') => {
-    if (element.type === 'cloud') {
-      // Cloud shape has organic edges, adjust connection points to cloud boundary
-      const w = element.width || 140;
-      const h = element.height || 80;
-      switch (side) {
-        case 'left': return { x: element.x + w * 0.15, y: element.y + h * 0.5 };
-        case 'right': return { x: element.x + w * 0.85, y: element.y + h * 0.45 };
-        case 'top': return { x: element.x + w * 0.5, y: element.y + h * 0.15 };
-        case 'bottom': return { x: element.x + w * 0.5, y: element.y + h * 0.75 };
-      }
-    } else if (element.type === 'rectangle' || element.type === 'database' || element.type === 'server-stack' ||
-               element.type === 'hexagon' || element.type === 'diamond' || element.type === 'cube') {
-      const w = element.width || 120;
-      const h = element.height || 80;
-      switch (side) {
-        case 'left': return { x: element.x, y: element.y + h / 2 };
-        case 'right': return { x: element.x + w, y: element.y + h / 2 };
-        case 'top': return { x: element.x + w / 2, y: element.y };
-        case 'bottom': return { x: element.x + w / 2, y: element.y + h };
-      }
-    } else if (element.type === 'circle') {
-      const r = element.radius || 50;
-      const cx = element.x + r;
-      const cy = element.y + r;
-      switch (side) {
-        case 'left': return { x: cx - r, y: cy };
-        case 'right': return { x: cx + r, y: cy };
-        case 'top': return { x: cx, y: cy - r };
-        case 'bottom': return { x: cx, y: cy + r };
-      }
-    }
-    return { x: element.x, y: element.y };
-  };
-
-  const findNearestSide = (element: DesignElement, targetX: number, targetY: number): 'left' | 'right' | 'top' | 'bottom' => {
-    const isRectangular = element.type === 'rectangle' || element.type === 'database' ||
-                          element.type === 'server-stack' || element.type === 'cloud' ||
-                          element.type === 'hexagon' || element.type === 'diamond' || element.type === 'cube';
-    const centerX = isRectangular
-      ? element.x + (element.width || 120) / 2
-      : element.x + (element.radius || 50);
-    const centerY = isRectangular
-      ? element.y + (element.height || 80) / 2
-      : element.y + (element.radius || 50);
-
-    const dx = targetX - centerX;
-    const dy = targetY - centerY;
-
-    if (Math.abs(dx) > Math.abs(dy)) {
-      return dx > 0 ? 'right' : 'left';
-    } else {
-      return dy > 0 ? 'bottom' : 'top';
-    }
-  };
-
-  const handleMouseDown = (element: DesignElement, e: Konva.KonvaEventObject<MouseEvent>) => {
-    const stage = e.target.getStage();
-    if (!stage) return;
-
-    // Check if Ctrl (or Cmd on Mac) is pressed
-    if (e.evt.ctrlKey || e.evt.metaKey) {
-      // Start dragging connector with Ctrl+Click
-      e.cancelBubble = true;
-      const side = findNearestSideFromCenter(element);
-      const point = getConnectionPoint(element, side);
-
-      setDraggingConnector({
-        startElementId: element.id,
-        startAnchor: side,
-        startX: point.x,
-        startY: point.y,
-        currentX: point.x,
-        currentY: point.y,
-      });
-
-      const container = stage.container();
-      container.style.cursor = 'crosshair';
-    } else {
-      // Normal drag to move
-      selectElement(element.id);
-    }
-  };
-
-  const handleMouseMove = (_e: Konva.KonvaEventObject<MouseEvent>) => {
-    const stage = stageRef.current;
-    if (!stage) return;
-
-    const pos = stage.getPointerPosition();
-    if (!pos) return;
-
-    if (draggingConnector) {
-      // Convert screen coordinates to canvas coordinates (accounting for zoom and pan)
-      const canvasX = (pos.x - stagePos.x) / zoom;
-      const canvasY = (pos.y - stagePos.y) / zoom;
-
-      setDraggingConnector({
-        ...draggingConnector,
-        currentX: canvasX,
-        currentY: canvasY,
-      });
-    }
-  };
-
-  const handleMouseUp = (targetElement: DesignElement | null) => {
-    const stage = stageRef.current;
-    if (!stage) return;
-
-    if (draggingConnector) {
-      const container = stage.container();
-      container.style.cursor = 'default';
-
-      // Only create connector if target is valid (not sticky-note, not same element)
-      if (targetElement &&
-          targetElement.id !== draggingConnector.startElementId &&
-          targetElement.type !== 'sticky-note') {
-        // currentX and currentY are already in canvas coordinates
-        const endSide = findNearestSide(targetElement, draggingConnector.currentX, draggingConnector.currentY);
-        const endPoint = getConnectionPoint(targetElement, endSide);
-
-        const connector: DesignElement = {
-          id: `connector-${Date.now()}`,
-          type: 'connector',
-          x: 0,
-          y: 0,
-          startElementId: draggingConnector.startElementId,
-          endElementId: targetElement.id,
-          startAnchor: draggingConnector.startAnchor,
-          endAnchor: endSide,
-          points: [draggingConnector.startX, draggingConnector.startY, endPoint.x, endPoint.y],
-          stroke: '#1f2937',
-          strokeWidth: 2,
-        };
-
-        addElement(connector);
-      }
-
-      setDraggingConnector(null);
-    }
-  };
-
-  // Update connector positions when shapes move
-  useEffect(() => {
-    const connectors = elements.filter(el => el.type === 'connector');
-
-    connectors.forEach(connector => {
-      if (connector.startElementId && connector.endElementId) {
-        const startEl = elements.find(el => el.id === connector.startElementId);
-        const endEl = elements.find(el => el.id === connector.endElementId);
-
-        if (startEl && endEl) {
-          const startPoint = getConnectionPoint(startEl, connector.startAnchor || 'right');
-          const endPoint = getConnectionPoint(endEl, connector.endAnchor || 'left');
-
-          const newPoints = [startPoint.x, startPoint.y, endPoint.x, endPoint.y];
-          const currentPoints = connector.points || [];
-
-          const hasChanged = newPoints.some((point, idx) =>
-            Math.abs(point - (currentPoints[idx] || 0)) > 0.5
-          );
-
-          if (hasChanged) {
-            updateElement(connector.id, { points: newPoints });
-          }
-        }
-      }
-    });
-  }, [elements.filter(el => el.type !== 'connector').map(el => `${el.id}-${el.x}-${el.y}`).join(',')]);
-
-  const renderShape = (element: DesignElement) => {
-    if (element.type === 'connector') return null;
-
-    const isEditing = editingTextId === element.id;
-    const isSelected = selectedId === element.id;
-
-    // Render sticky notes separately
-    if (element.type === 'sticky-note') {
-      return (
-        <StickyNote
-          key={element.id}
-          element={element}
-          isSelected={isSelected}
-          isEditing={isEditing}
-          onSelect={() => selectObject(element.id)}
-          onTouchSelect={() => tapObject(element.id)}
-          onMove={(position) => updateElement(element.id, position, { bringToFront: true })}
-          onEdit={() => editText(element.id)}
-        />
-      );
-    }
-
-    return (
-      <Group
-        key={element.id}
-        x={element.x}
-        y={element.y}
-        draggable={!draggingConnector && !isEditing}
-        onClick={(e) => {
-          e.cancelBubble = true;
-          selectObject(element.id);
-        }}
-        onMouseDown={(e) => {
-          e.cancelBubble = true;
-          handleMouseDown(element, e);
-        }}
-        onTouchStart={(e) => {
-          e.cancelBubble = true;
-        }}
-        onTap={(e) => {
-          e.evt.preventDefault();
-          e.cancelBubble = true;
-          tapObject(element.id);
-        }}
-        onDblClick={() => editText(element.id)}
-        onDragStart={() => selectObject(element.id)}
-        onDragEnd={(e) => {
-          e.cancelBubble = true;
-          updateElement(element.id, e.currentTarget.position(), { bringToFront: true });
-        }}
-        onMouseUp={(e) => {
-          e.cancelBubble = true;
-          handleMouseUp(element);
-        }}
-      >
-        {element.type === 'rectangle' && (
-          <>
-            <Rect
-              x={0}
-              y={0}
-              width={element.width || 120}
-              height={element.height || 80}
-              fill={element.fill}
-              stroke={isSelected ? '#0284c7' : element.stroke}
-              strokeWidth={isSelected ? 3 : (element.strokeWidth || 2)}
-            />
-            {element.text && !isEditing && (
-              <Text
-                id={`text-${element.id}`}
-                x={0}
-                y={(element.height || 80) / 2 - (element.fontSize || 14) / 2}
-                width={element.width || 120}
-                text={element.text}
-                fontSize={element.fontSize || 14}
-                fill="#000000"
-                align="center"
-                listening={false}
-              />
-            )}
-          </>
-        )}
-
-        {element.type === 'circle' && (
-          <>
-            <Circle
-              x={(element.radius || 50)}
-              y={(element.radius || 50)}
-              radius={element.radius || 50}
-              fill={element.fill}
-              stroke={isSelected ? '#0284c7' : element.stroke}
-              strokeWidth={isSelected ? 3 : (element.strokeWidth || 2)}
-            />
-            {element.text && !isEditing && (
-              <Text
-                id={`text-${element.id}`}
-                x={0}
-                y={(element.radius || 50) - (element.fontSize || 14) / 2}
-                width={(element.radius || 50) * 2}
-                text={element.text}
-                fontSize={element.fontSize || 14}
-                fill="#000000"
-                align="center"
-                listening={false}
-              />
-            )}
-          </>
-        )}
-
-        {element.type === 'database' && (
-          <DatabaseShape element={element} isSelected={isSelected} isEditing={isEditing} />
-        )}
-
-        {element.type === 'server-stack' && (
-          <ServerStackShape element={element} isSelected={isSelected} isEditing={isEditing} />
-        )}
-
-        {element.type === 'cloud' && (
-          <CloudShape element={element} isSelected={isSelected} isEditing={isEditing} />
-        )}
-
-        {element.type === 'hexagon' && (
-          <HexagonShape element={element} isSelected={isSelected} isEditing={isEditing} />
-        )}
-
-        {element.type === 'diamond' && (
-          <DiamondShape element={element} isSelected={isSelected} isEditing={isEditing} />
-        )}
-
-        {element.type === 'cube' && (
-          <CubeShape element={element} isSelected={isSelected} isEditing={isEditing} />
-        )}
-
-        {element.type === 'text' && (
-          <Text
-            x={0}
-            y={0}
-            text={isEditing ? '' : element.text}
-            fontSize={element.fontSize}
-            fill={element.fill}
-          />
-        )}
-      </Group>
-    );
-  };
-
-  const renderConnector = (element: DesignElement) => {
-    if (element.type !== 'connector' || !element.points || element.points.length !== 4) {
-      return null;
-    }
-
-    const isSelected = selectedId === element.id;
-
-    return (
-      <Arrow
-        key={element.id}
-        points={element.points}
-        stroke={isSelected ? '#0284c7' : (element.stroke || '#1f2937')}
-        strokeWidth={isSelected ? 4 : (element.strokeWidth || 2)}
-        fill={isSelected ? '#0284c7' : (element.stroke || '#1f2937')}
-        pointerLength={10}
-        pointerWidth={10}
-        tension={0.3}
-        onMouseDown={(e) => { e.cancelBubble = true; }}
-        onTouchStart={(e) => { e.cancelBubble = true; }}
-        onClick={(e) => {
-          e.cancelBubble = true;
-          selectObject(element.id);
-        }}
-        onTap={(e) => {
-          e.evt.preventDefault();
-          e.cancelBubble = true;
-          selectObject(element.id);
-        }}
-        onMouseEnter={(e) => {
-          const target = e.target;
-          target.to({
-            strokeWidth: isSelected ? 5 : 3,
-            duration: 0.15,
-          });
-        }}
-        onMouseLeave={(e) => {
-          const target = e.target;
-          target.to({
-            strokeWidth: isSelected ? 4 : 2,
-            duration: 0.15,
-          });
-        }}
-      />
-    );
-  };
-
-  const shapes = elements.filter(el => el.type !== 'connector');
-  const selectedShape = shapes.find((element) => element.id === selectedId);
-  const renderedShapes = selectedShape ? [...shapes.filter((element) => element !== selectedShape), selectedShape] : shapes;
-  const connectors = elements.filter(el => el.type === 'connector');
-
-  const editingElement = elements.find((element) => element.id === editingTextId);
+  const items = elements.filter((item) => item.type !== 'connector');
+  const selected = items.find((item) => item.id === selectedId);
+  const ordered = selected ? [...items.filter((item) => item !== selected), selected] : items;
+  const visible = ordered.map((item) => moving?.id === item.id ? { ...item, ...moving.position } : item);
+  const visibleById = new Map(visible.map((item) => [item.id, item]));
+  const editor = items.find((item) => item.id === editingTextId);
   const editorWidth = Math.min(280, Math.max(1, width - 12));
-  const editorHeight = Math.min(editingElement?.type === 'sticky-note' ? 168 : 112, Math.max(1, height - 12));
+  const editorHeight = Math.min(editor?.type === 'sticky-note' ? 176 : 112, Math.max(1, height - 12));
+  const grid = 24 * view.zoom * Math.max(1, Math.ceil(12 / (24 * view.zoom)));
 
-  const center = { x: width / 2, y: height / 2 };
-  const grid = 24 * zoom * Math.max(1, Math.ceil(12 / (24 * zoom)));
   return (
-    <div
-      className={`relative overflow-hidden bg-slate-50 [--board-dot:#cad5e2] dark:bg-slate-950 dark:[--board-dot:#35465c] ${tool === 'sticky-note' ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'}`}
+    <div className="relative overflow-hidden bg-slate-50 [--board-dot:#cad5e2] dark:bg-slate-950 dark:[--board-dot:#35465c]"
       style={{
         backgroundImage: 'radial-gradient(circle, var(--board-dot) 1px, transparent 1px)',
         backgroundSize: `${grid}px ${grid}px`,
-        backgroundPosition: `${stagePos.x}px ${stagePos.y}px`,
+        backgroundPosition: `${view.x}px ${view.y}px`,
       }}
     >
-      <Stage
-        ref={stageRef}
-        width={width}
-        height={height}
-        scaleX={zoom}
-        scaleY={zoom}
-        x={stagePos.x}
-        y={stagePos.y}
-        draggable={tool === 'select'}
-        onMouseUp={() => handleMouseUp(null)}
-        onDragEnd={(e) => {
-          if (e.target !== stageRef.current) return;
-          setStagePos({
-            x: e.target.x(),
-            y: e.target.y(),
-          });
-        }}
-        onClick={activateCanvas}
-        onTap={(event) => {
-          event.evt.preventDefault();
-          activateCanvas();
-        }}
-        onMouseMove={handleMouseMove}
+      <div
+        ref={surface}
+        role="group"
+        tabIndex={0}
+        aria-label="Design board"
+        className="touch-none outline-none"
+        onPointerDown={begin}
+        onPointerMove={move}
+        onPointerUp={finish}
+        onPointerCancel={cancel}
+        onLostPointerCapture={cancel}
       >
-        <Layer ref={diagramLayerRef}>
-          {connectors.map(renderConnector)}
-          {renderedShapes.map(renderShape)}
-
-        </Layer>
-
-        {/* Separate layer for temporary connector line (always on top) */}
-        <Layer>
-          {draggingConnector && (
-            <>
-              <Line
-                points={[
-                  draggingConnector.startX,
-                  draggingConnector.startY,
-                  draggingConnector.currentX,
-                  draggingConnector.currentY,
-                ]}
-                stroke="#0284c7"
-                strokeWidth={3}
-                dash={[10, 5]}
-                listening={false}
-              />
-              {/* Endpoint indicator circle */}
-              <Circle
-                x={draggingConnector.currentX}
-                y={draggingConnector.currentY}
-                radius={6}
-                fill="#0284c7"
-                stroke="#ffffff"
-                strokeWidth={2}
-                listening={false}
-              />
-              {/* Start point indicator circle */}
-              <Circle
-                x={draggingConnector.startX}
-                y={draggingConnector.startY}
-                radius={5}
-                fill="#10b981"
-                stroke="#ffffff"
-                strokeWidth={2}
-                listening={false}
-              />
-            </>
-          )}
-        </Layer>
-      </Stage>
-      {editingElement && (
-        <CanvasTextEditor
-          key={editingElement.id}
-          element={editingElement}
-          left={Math.max(6, Math.min(width - editorWidth - 6, stagePos.x + editingElement.x * zoom))}
-          top={Math.max(6, Math.min(height - editorHeight - 6, stagePos.y + (editingElement.y + (editingElement.type === 'sticky-note' ? 30 : 0)) * zoom))}
-          width={editorWidth}
-          maxHeight={editorHeight}
-          onFinish={(changes) => {
-            if (useCanvasStore.getState().editingTextId !== editingElement.id) return;
-            if (changes && (changes.text !== (editingElement.text ?? '') ||
-                (changes.category !== undefined && changes.category !== (editingElement.category ?? 'general')))) {
-              updateElement(editingElement.id, changes);
-            }
-            editText(null);
-          }}
-        />
-      )}
+        <Stage ref={stage} width={width} height={height} x={view.x} y={view.y} scaleX={view.zoom} scaleY={view.zoom}>
+          <Layer ref={diagramLayerRef}>
+            {elements.filter((item) => item.type === 'connector').map((item) => {
+              const points = connectorPoints(item, visibleById);
+              if (points.length < 4) return null;
+              const active = selectedId === item.id;
+              return <Arrow key={item.id} id={item.id} points={points} stroke={active ? '#0879bd' : item.stroke ?? '#526982'}
+                fill={active ? '#0879bd' : item.stroke ?? '#526982'} strokeWidth={active ? 3 : item.strokeWidth ?? 2} hitStrokeWidth={16} />;
+            })}
+            {visible.map((item) => <BoardItem key={item.id} item={item} selected={item.id === selectedId} editing={item.id === editingTextId} />)}
+            {connection && <Arrow points={connection} stroke="#0879bd" fill="#0879bd" strokeWidth={2} dash={[6, 4]} listening={false} />}
+          </Layer>
+        </Stage>
+      </div>
+      {editor && <CanvasTextEditor
+        key={editor.id}
+        element={editor}
+        left={Math.max(6, Math.min(width - editorWidth - 6, view.x + editor.x * view.zoom))}
+        top={Math.max(6, Math.min(height - editorHeight - 6, view.y + editor.y * view.zoom))}
+        width={editorWidth}
+        maxHeight={editorHeight}
+        onFinish={(changes) => {
+          if (useCanvasStore.getState().editingTextId !== editor.id) return;
+          if (changes && (changes.text !== (editor.text ?? '') ||
+              (changes.category !== undefined && changes.category !== (editor.category ?? 'general')))) {
+            updateElement(editor.id, changes);
+          }
+          editText(null);
+        }}
+      />}
       <div role="group" aria-label="Canvas view" className="absolute bottom-3 right-3 flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-1 shadow-sm dark:border-slate-700 dark:bg-slate-800">
-        <button className={viewButton} aria-label="Zoom out" title="Zoom out" disabled={zoom <= minimumZoom} onClick={() => zoomAt(zoom / 1.15, center)}>
+        <button className={viewButton} aria-label="Zoom out" title="Zoom out" disabled={view.zoom <= minimumZoom} onClick={() => scaleAt(1 / 1.15, center)}>
           <Minus aria-hidden="true" className="h-4 w-4" />
         </button>
-        <span className="min-w-12 text-center text-xs tabular-nums text-slate-700 dark:text-slate-200">{Math.round(zoom * 100)}%</span>
-        <button className={viewButton} aria-label="Zoom in" title="Zoom in" disabled={zoom >= maximumZoom} onClick={() => zoomAt(zoom * 1.15, center)}>
+        <span className="min-w-12 text-center text-xs tabular-nums text-slate-700 dark:text-slate-200">{Math.round(view.zoom * 100)}%</span>
+        <button className={viewButton} aria-label="Zoom in" title="Zoom in" disabled={view.zoom >= maximumZoom} onClick={() => scaleAt(1.15, center)}>
           <Plus aria-hidden="true" className="h-4 w-4" />
         </button>
         <button className={viewButton} aria-label="Fit to board" title="Fit to board" disabled={elements.length === 0} onClick={fitBoard}>
@@ -640,4 +256,4 @@ export const Canvas = ({ width, height, diagramLayerRef }: CanvasProps) => {
       </div>
     </div>
   );
-};
+}

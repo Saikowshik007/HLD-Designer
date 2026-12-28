@@ -8,7 +8,7 @@ Choose a topic in **Interview** and work on the main canvas. The assistant opens
 
 ## Features
 
-- 🎨 **Interactive Canvas**: Draw system architecture diagrams with rectangles, circles, text, arrows, and lines
+- 🎨 **Interactive Canvas**: Build system diagrams with component cards, sticky notes, and connectors
 - 🔐 **Firebase Authentication**: Secure user authentication and authorization
 - 💾 **Cloud Storage**: Save and manage multiple design projects in Firebase Firestore
 - 🤖 **AI-Powered Insights**: Get real-time feedback on your designs using your own LLM API key
@@ -143,21 +143,15 @@ npm run build
 
 ### Creating a Design
 
-1. Sign up or log in with your email
-2. A new design is automatically created
-3. Use the toolbar to select drawing tools
-4. Click on the canvas to add elements
-5. Drag elements to reposition them
-6. Click "Save" to persist your design
+1. Sign in and choose a component from the palette or click **Note** to start typing.
+2. Drag an item to move it, or drag empty space to pan.
+3. Click **Save** to save the design.
 
 ### Drawing Tools
 
-- **Select**: Select and manipulate elements
-- **Rectangle**: Draw rectangular components
-- **Circle**: Draw circular nodes
-- **Text**: Add text labels (double-click to edit)
-- **Arrow**: Draw directional arrows
-- **Line**: Draw connecting lines
+- Double-click or double-tap an item to edit its text.
+- Ctrl-drag or Command-drag between components to connect them.
+- Select an item and click **Delete** or press Delete to remove it.
 
 ### Getting AI Insights
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type Konva from 'konva';
 import type { DesignElement } from '@/types';
+import { itemSize } from './boardGeometry';
 
 export function getCanvasInsertionPoint(layer: Konva.Layer | null, component: Omit<DesignElement, 'id'>) {
   const stage = layer?.getStage();
@@ -11,8 +12,7 @@ export function getCanvasInsertionPoint(layer: Konva.Layer | null, component: Om
   const start = inverse.point({ x: inset, y: inset });
   const end = inverse.point({ x: stage.width() - inset, y: stage.height() - inset });
   const preferred = inverse.point({ x: stage.width() / 3, y: stage.height() / 3 });
-  const width = component.width ?? 2 * (component.radius ?? 60);
-  const height = component.height ?? 2 * (component.radius ?? 40);
+  const { width, height } = itemSize(component);
   const maxX = Math.max(start.x, end.x - width);
   const maxY = Math.max(start.y, end.y - height);
   const anchor = {

@@ -10,11 +10,8 @@ interface CanvasStore extends CanvasState {
   deleteElement: (id: string) => void;
   selectElement: (id: string | null) => void;
   editText: (id: string | null) => void;
-  setTool: (tool: CanvasState['tool']) => void;
-  setZoom: (zoom: number) => void;
   clearCanvas: () => void;
   loadElements: (elements: DesignElement[]) => void;
-  setConnectingFrom: (id: string | null) => void;
   undo: () => void;
   redo: () => void;
   canUndo: () => boolean;
@@ -27,9 +24,6 @@ export const useCanvasStore = create<CanvasStore>((set, get) => ({
   elements: [],
   selectedId: null,
   editingTextId: null,
-  tool: 'select',
-  zoom: 1,
-  connectingFrom: null,
   history: [[]],
   historyIndex: 0,
 
@@ -97,15 +91,10 @@ export const useCanvasStore = create<CanvasStore>((set, get) => ({
 
   editText: (id) => set((state) => ({ editingTextId: id, selectedId: id ?? state.selectedId })),
 
-  setTool: (tool) => set({ tool, selectedId: null, editingTextId: null, connectingFrom: null }),
-
-  setZoom: (zoom) => set({ zoom }),
-
   clearCanvas: () => set({
     elements: [],
     selectedId: null,
     editingTextId: null,
-    connectingFrom: null,
     history: [[]],
     historyIndex: 0,
   }),
@@ -124,7 +113,6 @@ export const useCanvasStore = create<CanvasStore>((set, get) => ({
         elements: restoredElements,
         selectedId: null,
         editingTextId: null,
-        connectingFrom: null,
         history: [restoredElements],
         historyIndex: 0,
       };
@@ -133,8 +121,6 @@ export const useCanvasStore = create<CanvasStore>((set, get) => ({
     // If elements are the same, don't reset history
     return { elements: restoredElements };
   }),
-
-  setConnectingFrom: (id) => set({ connectingFrom: id }),
 
   undo: () =>
     set((state) => {

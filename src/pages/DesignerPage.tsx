@@ -42,6 +42,7 @@ export function DesignerPage() {
   const titleRef = useRef(untitled);
   const dirty = Boolean(saved && (saved.elements !== elements || saved.title !== title));
   const busy = opening || saving;
+  const boardReady = !opening && size.width > 4 && size.height > 4;
 
   const changeTitle = useCallback((value: string) => {
     titleRef.current = value;
@@ -52,8 +53,6 @@ export function DesignerPage() {
     const canvas = useCanvasStore.getState();
     canvas.clearCanvas();
     if (design) canvas.loadElements(design.elements);
-    canvas.setTool('select');
-    canvas.setZoom(1);
     const name = design?.title ?? untitled;
     changeTitle(name);
     setSaved({ title: name, elements: useCanvasStore.getState().elements });
@@ -140,6 +139,17 @@ export function DesignerPage() {
     }
   }
 
+  function insertItem(item: Omit<DesignElement, 'id'>) {
+    const position = getCanvasInsertionPoint(diagramLayer.current, item);
+    if (!position) return;
+    const id = crypto.randomUUID();
+    const canvas = useCanvasStore.getState();
+    canvas.addElement({ ...item, ...position, id });
+    canvas.selectElement(id);
+    if (item.type === 'sticky-note') canvas.editText(id);
+    setShowMobileTools(false);
+  }
+
   const status = saving ? 'Saving…' : opening ? 'Opening workspace…' : error ||
     (dirty ? 'Unsaved changes' : currentDesign ? 'Saved to cloud' : 'New design');
 
@@ -181,16 +191,16 @@ export function DesignerPage() {
             ))}
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto">
-            {panel === 'components' ? <ComponentPalette getInsertionPoint={(component) => getCanvasInsertionPoint(diagramLayer.current, component)} /> : <InterviewTopics
+            {panel === 'components' ? <ComponentPalette onAdd={insertItem} disabled={!boardReady} /> : <InterviewTopics
               onSelectTopic={(value) => { setTopic(value); setShowMobileTools(false); }}
               selectedTopic={topic}
             />}
           </div>
         </aside>
         <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-          <Toolbar />
+          <Toolbar ready={boardReady} onAddNote={() => insertItem({ type: 'sticky-note', x: 0, y: 0, width: 200, height: 144, text: '', category: 'general' })} />
           <div ref={container} aria-label="Architecture canvas" role="region" className="min-h-0 flex-1 overflow-hidden">
-            {!opening && size.width > 4 && size.height > 4 && <Canvas key={boardVersion} width={size.width} height={size.height} diagramLayerRef={diagramLayer} />}
+            {boardReady && <Canvas key={boardVersion} width={size.width} height={size.height} diagramLayerRef={diagramLayer} />}
           </div>
           <ChatPanel selectedTopic={topic} />
         </main>
